@@ -15,7 +15,11 @@ public enum IslandBackground
 /// </summary>
 public sealed partial class AppSettings : ObservableObject
 {
-    public int SchemaVersion { get; set; } = 1;
+    public const string DefaultHotkey = "Ctrl+Alt+Space";
+    public const string DefaultColor = "#33E1FF";
+    public const int CurrentSchema = 2;
+
+    public int SchemaVersion { get; set; } = CurrentSchema;
 
     // ── Robot ──────────────────────────────
     [ObservableProperty] private FaceTheme _theme = FaceTheme.Classic;
@@ -26,7 +30,7 @@ public sealed partial class AppSettings : ObservableObject
     [ObservableProperty] private double _glowIntensity = 0.7;
     [ObservableProperty] private double _animationSpeed = 1.0;
     [ObservableProperty] private double _blinkFrequency = 1.0;
-    [ObservableProperty] private string _customColor = "#33E1FF";
+    [ObservableProperty] private string _customColor = DefaultColor;
 
     // ── Dynamic Island ─────────────────────
     [ObservableProperty] private double _islandWidth = 190;
@@ -54,7 +58,17 @@ public sealed partial class AppSettings : ObservableObject
     [ObservableProperty] private bool _gameModeAutoHide = true;
     [ObservableProperty] private bool _startWithWindows;
     [ObservableProperty] private bool _sleepWhenIdle = true;
-    [ObservableProperty] private string _hotkey = "Ctrl+Alt+Space";
+    [ObservableProperty] private string _hotkey = DefaultHotkey;
+    /// <summary>The Control Center tab that was open last.</summary>
+    [ObservableProperty] private string _lastTab = "Home";
+    /// <summary>Windows-only. Tuck the Island away while a window covers its place. AutoHide wins when both are on.</summary>
+    [ObservableProperty] private bool _smartDodge = true;
+
+    // ── Reactions ──────────────────────────
+    /// <summary>✓ after a copy. The clipboard content is never read.</summary>
+    [ObservableProperty] private bool _reactToCopy = true;
+    [ObservableProperty] private bool _reactToAppLaunch = true;
+    [ObservableProperty] private bool _reactToDownloads;
 
     /// <summary>Гараар засагдсан эсвэл эвдэрсэн утгуудыг аюулгүй хүрээнд оруулна.</summary>
     public AppSettings Sanitize()
