@@ -1,0 +1,40 @@
+# Windows decisions
+
+Status: **Proposed** until the owner approves it. Nothing here is implemented in W0.
+
+## A. Decisions for the owner
+
+| ID | Question | Recommendation | Why | Reversible |
+|---|---|---|---|---|
+| W-1 | Island default | **SmartDodge** | Windows has no notch or menu bar. An always-visible Island covers the title bar and browser tabs of every maximized window | Yes, a setting |
+| W-2 | Bottom dock default | **OFF** | The Windows taskbar already owns the bottom edge; two bars collide (§7.7) | Yes, a setting |
+| W-3 | Wallpaper | **Parking Lot** until it appears in the pushed macOS code | It is not in the spec ref, and the desktop window layout differs between Windows builds | Yes |
+| W-4 | Names | Installer and Start menu: **MONBOT**. In-app strings follow macOS (English) | One set of strings. Note: this replaces v0.1's mostly Mongolian strings | Yes |
+| W-5 | First release | **0.3.0** | v0.1 was never released; 0.2 is used for the old roadmap tabs | Yes, before release |
+| W-6 | Velopack `packId` | **`MonBot.Desktop`** | See below | **No, not after the first public release** |
+
+**W-6, the trap.** Velopack installs to `%LocalAppData%\{packId}` and uninstall deletes that whole folder ([install location](https://docs.velopack.io/packaging/operating-systems/windows), [uninstall](https://docs.velopack.io/integrating/uninstalling)). v0.1 already writes logs to `%LocalAppData%\DeskBot\logs`, and the handoff puts voice reports there too. A `packId` of `DeskBot` would mix the app with its data and delete the data on uninstall. Any other id avoids this.
+
+## B. Engineering decisions
+
+**W-7 Spec gaps.** Port only what the spec ref contains. Features marked NO SPEC in PARITY.md wait for the macOS commits. If they are never pushed, the owner decides whether the handoff text becomes the spec.
+
+**W-8 Settings path.** Keep `%AppData%\DeskBot\` for settings and reminders. That is where v0.1 really stores them, so old files survive as the handoff intends. Logs stay in `%LocalAppData%\DeskBot\logs`.
+
+**W-9 Global click reaction without a hook.** Replace `WH_MOUSE_LL` with a `GetAsyncKeyState` check on the existing cursor tick. It can miss a click shorter than one tick; that is acceptable for a cosmetic glance.
+
+**W-10 D1 and D2 early.** Both are small and both break an advertised feature. Recommendation: fix them first in W1, with a regression test for D2 once the alert queue is in Core.
+
+## C. Designs for the Windows-only problems (handoff §7)
+
+1. **No notch.** `IslandVisibilityPolicy` in Core. Input: mode, pinned, foreground window bounds and maximized state, Island rect, cursor, time. Output: shown, tucked or hidden. SmartDodge tucks when the foreground window on the same monitor is maximized or overlaps the Island rect. Tucked = the existing 4 DIP peek strip, click-through. Reveal: top-edge dwell, hotkey, or an alert. Never tucks while expanded, in an alert or pinned. Reuses the auto-hide constants (2.5 s, edge 8, margin 40).
+2. **DPI and monitors.** `IslandPlacement` in Core works in physical pixels plus a scale, returns a physical rect. Tests: 100/125/150/175 %, negative origins, removed monitor. Remember the monitor by device interface path (`EnumDisplayDevices`), fall back to primary. Re-place on `WM_DISPLAYCHANGE` and `WM_DPICHANGED`.
+3. **Focus.** Store `GetForegroundWindow` just before expanding. On collapse, restore it only if the Island still has focus; if the user clicked another window, leave focus there.
+4. **Topmost and fullscreen.** Set topmost on show and after a foreground change, not on a timer. Hide for D3D fullscreen, presentation mode, or a foreground window that covers the Island's monitor.
+5. **Explorer restart.** WinForms `NotifyIcon` is expected to re-add itself on `TaskbarCreated`; QA step S14 checks it. Add our own handler only if it fails.
+6. **Sleep, lock, resume.** `SystemEvents.PowerModeChanged` and `SessionSwitch`: pause rendering and polling; on resume, check reminders once and re-place the window.
+7. **Bottom edge.** Option (a) only: `ABM_SETSTATE` auto-hide with a pending-restore record written first. Option (b) needs a separate decision.
+8. **SmartScreen and antivirus.** Unsigned for now. No hooks (W-9), no injection, no elevation. Smart App Control blocks unsigned apps with no override; document it, never work around it.
+9. **Keyboard layouts.** `HotkeySpec` in Core takes a "types a character" function; the app supplies it through `ToUnicodeEx` for the active layout. The default `Ctrl+Alt+Space` must be tested with the Mongolian layout.
+10. **Energy saver.** Performance cap (30 fps) while energy saver is on, without changing the user's setting.
+11. **Windows 10 and 11.** One code path. Windows 11 is required for sign-off; Windows 10 22H2 is tested if a machine is available.
