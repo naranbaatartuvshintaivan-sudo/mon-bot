@@ -1,5 +1,7 @@
+using System.Text.Json.Serialization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DeskBot.Core.Expressions;
+using DeskBot.Core.Input;
 
 namespace DeskBot.Core.Settings;
 
@@ -13,6 +15,7 @@ public enum IslandBackground
 /// Бүх хэрэглэгчийн тохиргоо. PropertyChanged-ээр UI real-time preview хийж,
 /// debounce-тэй хадгалагдана. JSON-оор %AppData%\DeskBot\settings.json-д.
 /// </summary>
+[JsonConverter(typeof(AppSettingsJsonConverter))]
 public sealed partial class AppSettings : ObservableObject
 {
     public const string DefaultHotkey = "Ctrl+Alt+Space";
@@ -73,27 +76,31 @@ public sealed partial class AppSettings : ObservableObject
     /// <summary>Гараар засагдсан эсвэл эвдэрсэн утгуудыг аюулгүй хүрээнд оруулна.</summary>
     public AppSettings Sanitize()
     {
-        EyeSize = Math.Clamp(EyeSize, 0.5, 1.6);
-        EyeSpacing = Math.Clamp(EyeSpacing, 0.6, 1.8);
-        GlowIntensity = Math.Clamp(GlowIntensity, 0, 1);
-        AnimationSpeed = Math.Clamp(AnimationSpeed, 0.25, 2.5);
-        BlinkFrequency = Math.Clamp(BlinkFrequency, 0.2, 3);
-        IslandWidth = Math.Clamp(IslandWidth, 120, 400);
-        IslandHeight = Math.Clamp(IslandHeight, 26, 60);
-        HoverWidth = Math.Clamp(HoverWidth, IslandWidth, 600);
-        PanelWidth = Math.Clamp(PanelWidth, 480, 1000);
-        PanelHeight = Math.Clamp(PanelHeight, 320, 800);
-        CornerRadius = Math.Clamp(CornerRadius, 0, 30);
-        BackgroundOpacity = Math.Clamp(BackgroundOpacity, 0.4, 1);
-        TopOffset = Math.Clamp(TopOffset, 0, 400);
-        OffsetX = Math.Clamp(OffsetX, -4000, 4000);
+        EyeSize = Clamp(EyeSize, 0.5, 1.6);
+        EyeSpacing = Clamp(EyeSpacing, 0.6, 1.8);
+        GlowIntensity = Clamp(GlowIntensity, 0, 1);
+        AnimationSpeed = Clamp(AnimationSpeed, 0.25, 2.5);
+        BlinkFrequency = Clamp(BlinkFrequency, 0.2, 3);
+        IslandWidth = Clamp(IslandWidth, 120, 400);
+        IslandHeight = Clamp(IslandHeight, 26, 60);
+        HoverWidth = Clamp(HoverWidth, IslandWidth, 600);
+        PanelWidth = Clamp(PanelWidth, 480, 1000);
+        PanelHeight = Clamp(PanelHeight, 320, 800);
+        CornerRadius = Clamp(CornerRadius, 0, 30);
+        BackgroundOpacity = Clamp(BackgroundOpacity, 0.4, 1);
+        TopOffset = Clamp(TopOffset, 0, 400);
+        OffsetX = Clamp(OffsetX, -4000, 4000);
         AutoCollapseMs = Math.Clamp(AutoCollapseMs, 0, 10_000);
         HoverDelayMs = Math.Clamp(HoverDelayMs, 0, 2000);
         BaseMood = ExpressionRules.SanitizeBaseMood(BaseMood);
-        if (string.IsNullOrWhiteSpace(Hotkey)) Hotkey = "Ctrl+Alt+Space";
-        if (!IsHexColor(CustomColor)) CustomColor = "#33E1FF";
+        Hotkey = HotkeySpec.TryParse(Hotkey, out var spec) == HotkeyError.None ? spec!.ToString() : DefaultHotkey;
+        if (!IsHexColor(CustomColor)) CustomColor = DefaultColor;
+        MonitorDeviceName ??= "";
+        if (string.IsNullOrWhiteSpace(LastTab)) LastTab = "Home";
         return this;
     }
+
+    private static double Clamp(double v, double lo, double hi) => double.IsNaN(v) ? lo : Math.Clamp(v, lo, hi);
 
     public static bool IsHexColor(string? s) =>
         s is { Length: 7 } && s[0] == '#' && s.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0;
