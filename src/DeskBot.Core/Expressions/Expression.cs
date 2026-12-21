@@ -21,6 +21,9 @@ public enum Expression
     Reminder,
     LowBattery,
     Music,
+
+    /// <summary>Shown for a moment after the user copies something.</summary>
+    Copied,
 }
 
 /// <summary>
@@ -34,6 +37,7 @@ public enum ExpressionSource
     Music = 20,
     ActiveTask = 30,
     SystemStatus = 35, // low battery
+    UserAction = 38,  // copied ✓
     UserClick = 40,
     Preview = 45,     // Face tab дээр хэрэглэгч туршиж үзэх
     NewMessage = 50,

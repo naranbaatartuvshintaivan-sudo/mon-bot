@@ -15,6 +15,7 @@ public enum FaceOverlay
     Question = 1 << 8,
     Zzz = 1 << 9,
     Warning = 1 << 10,
+    Check = 1 << 11,
 }
 
 /// <summary>
@@ -63,6 +64,7 @@ public static class FaceLibrary
 {
     public const uint Red = 0xFFFF3B4A;
     public const uint Amber = 0xFFFFB020;
+    public const uint Green = 0xFF34D399;
 
     private static readonly FaceParameters Neutral = new(
         EyeWidth: 1, EyeHeight: 1, LidTop: 0, LidAngle: 0, BottomCut: 0,
@@ -86,6 +88,7 @@ public static class FaceLibrary
         Expression.Reminder => Neutral with { EyeWidth = 1.05, OffsetY = -0.03, Bounce = 0.03, BounceSpeed = 4, Glow = 1.2, Overlay = FaceOverlay.Clock },
         Expression.LowBattery => Neutral with { LidTop = 0.25, LidAngle = -6, Glow = 0.8, Brightness = 0.85, SemanticColor = Amber, Overlay = FaceOverlay.Battery },
         Expression.Music => Neutral with { BottomCut = 0.42, Bounce = 0.045, BounceSpeed = 8.5, Glow = 1.2, Brightness = 1.1, Overlay = FaceOverlay.Notes },
+        Expression.Copied => Neutral with { EyeWidth = 1.05, EyeHeight = 0.95, BottomCut = 0.5, OffsetY = -0.03, Glow = 1.3, Brightness = 1.15, Overlay = FaceOverlay.Check },
         _ => Neutral,
     };
 }

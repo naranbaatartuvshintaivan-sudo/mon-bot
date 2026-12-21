@@ -1,3 +1,5 @@
+using DeskBot.Core.Geometry;
+
 namespace DeskBot.Core.Expressions;
 
 public static class EyeMath
@@ -19,6 +21,10 @@ public static class EyeMath
     /// <summary>Frame-rate-аас хамааралгүй exponential smoothing коэффициент.</summary>
     public static double SmoothFactor(double dtSeconds, double rate) =>
         dtSeconds <= 0 ? 0 : 1 - Math.Exp(-rate * dtSeconds);
+
+    /// <summary>Moves toward the target by the same amount per second at any frame rate.</summary>
+    public static Vec2 SmoothToward(Vec2 current, Vec2 target, double dtSeconds, double rate) =>
+        current + (target - current) * SmoothFactor(dtSeconds, rate);
 
     public static double EaseOutCubic(double t)
     {
