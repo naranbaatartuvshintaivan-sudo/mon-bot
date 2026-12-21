@@ -2,7 +2,9 @@ using System;
 using System.ComponentModel;
 using System.Windows.Threading;
 using DeskBot.App.Infrastructure.Windows;
+using DeskBot.Core.Companion;
 using DeskBot.Core.Expressions;
+using DeskBot.Core.Monitoring;
 using DeskBot.Core.Reminders;
 using DeskBot.Core.Settings;
 
@@ -23,8 +25,10 @@ public sealed class CompanionBrain : IDisposable
     private readonly MediaService _media;
     private readonly ReminderService _reminders;
     private readonly SystemMonitorService _system;
-    private readonly DispatcherTimer _tick = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) };
+    private readonly DispatcherTimer _tick = new(DispatcherPriority.Background) { Interval = CompanionReactions.TickInterval };
     private int _idleCounter;
+
+    private readonly CompanionReactions _reactions;
 
     public ExpressionStateMachine Machine { get; } = new();
 
@@ -36,6 +40,7 @@ public sealed class CompanionBrain : IDisposable
         _media = media;
         _reminders = reminders;
         _system = system;
+        _reactions = new CompanionReactions(Machine);
 
         Machine.Changed += e => ExpressionChanged?.Invoke(e);
         Machine.SetBaseMood(settings.BaseMood, Now);
@@ -43,7 +48,7 @@ public sealed class CompanionBrain : IDisposable
         _settings.PropertyChanged += OnSettingsChanged;
         _media.Changed += OnMediaChanged;
         _reminders.Fired += OnReminderFired;
-        _reminders.Approaching += _ => Machine.Set(ExpressionSource.ActiveTask, Expression.Reminder, Now, TimeSpan.FromSeconds(3));
+        _reminders.Approaching += _ => _reactions.ReminderApproaching(Now);
         _reminders.ListChanged += SyncReminderLayer;
         _system.Updated += OnSystemUpdated;
         _tick.Tick += (_, _) => OnTick();
@@ -53,12 +58,11 @@ public sealed class CompanionBrain : IDisposable
 
     public void Start() => _tick.Start();
 
-    public void Click() => Machine.Set(ExpressionSource.UserClick, Expression.Surprised, Now, TimeSpan.FromMilliseconds(450));
+    public void Click() => _reactions.Click(Now);
 
-    public void Preview(Expression e) => Machine.Set(ExpressionSource.Preview, e, Now, TimeSpan.FromSeconds(3));
+    public void Preview(Expression e) => _reactions.Preview(e, Now);
 
-    public void ReportError(TimeSpan? duration = null) =>
-        Machine.Set(ExpressionSource.Error, Expression.Error, Now, duration ?? TimeSpan.FromSeconds(4));
+    public void ReportError() => _reactions.Error(Now);
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -66,41 +70,23 @@ public sealed class CompanionBrain : IDisposable
             Machine.SetBaseMood(_settings.BaseMood, Now);
     }
 
-    private void OnMediaChanged()
-    {
-        if (_media.Current is { IsPlaying: true })
-            Machine.Set(ExpressionSource.Music, Expression.Music, Now);
-        else
-            Machine.Clear(ExpressionSource.Music, Now);
-    }
+    private void OnMediaChanged() => _reactions.Music(_media.Current is { IsPlaying: true }, Now);
 
-    private void OnReminderFired(Reminder r) => Machine.Set(ExpressionSource.Reminder, Expression.Reminder, Now);
+    private void OnReminderFired(Reminder r) => _reactions.ReminderFired(Now);
 
-    private void SyncReminderLayer()
-    {
-        if (!_reminders.Book.HasFiredPending)
-            Machine.Clear(ExpressionSource.Reminder, Now);
-    }
+    private void SyncReminderLayer() => _reactions.SyncReminders(_reminders.Book.HasFiredPending, Now);
 
-    private void OnSystemUpdated()
-    {
-        if (_system.HasBattery && !_system.OnAcPower && _system.BatteryPercent is >= 0 and <= 15)
-            Machine.Set(ExpressionSource.SystemStatus, Expression.LowBattery, Now);
-        else
-            Machine.Clear(ExpressionSource.SystemStatus, Now);
-    }
+    private void OnSystemUpdated() =>
+        _reactions.Battery(new BatteryState(_system.HasBattery, _system.BatteryPercent, _system.OnAcPower), Now);
 
     private void OnTick()
     {
-        Machine.Tick(Now);
+        _reactions.Tick(cursorNear: false, Now); // the cursor reaction is connected in W3
 
         // Idle шалгалт ~3с тутам
         if (++_idleCounter < 20) return;
         _idleCounter = 0;
-        if (_settings.SleepWhenIdle && NativeMethods.IdleTime() > TimeSpan.FromMinutes(5))
-            Machine.Set(ExpressionSource.Ambient, Expression.Sleepy, Now);
-        else
-            Machine.Clear(ExpressionSource.Ambient, Now);
+        _reactions.Idle(NativeMethods.IdleTime(), _settings.SleepWhenIdle, Now);
     }
 
     public void Dispose()

@@ -39,14 +39,14 @@ public partial class IslandWindow : Window
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly GlobalMouseHook _hook = new();
     private readonly GlobalHotkey _hotkey = new();
-    private readonly Queue<Reminder> _alerts = new();
+    private readonly AlertQueue _alerts;
 
     private IntPtr _hwnd;
     private Mode _mode = Mode.Collapsed;
     private MonitorInfo? _monitor;
     private ControlCenterView? _center;
     private int _animVersion;
-    private Reminder? _currentAlert;
+    private Guid? _shownAlert;
 
     private bool _pressed, _dragging;
     private POINT _pressPoint;
@@ -59,6 +59,7 @@ public partial class IslandWindow : Window
     public IslandWindow(AppServices services)
     {
         _svc = services;
+        _alerts = new AlertQueue(_svc.Reminders.Book);
         InitializeComponent();
         Face.Bind(S);
         Face.Expression = _svc.Brain.Machine.Current;
@@ -69,8 +70,17 @@ public partial class IslandWindow : Window
             _center?.OnExpression(e);
         };
         _svc.Media.Changed += UpdateMini;
-        _svc.Reminders.Fired += r => { _alerts.Enqueue(r); ShowNextAlert(); };
-        _svc.Reminders.ListChanged += UpdateIndicators;
+        _svc.Reminders.Fired += r =>
+        {
+            _alerts.Enqueue(r.Id);
+            if (_mode != Mode.Alert) _shownAlert = null; // bring back an alert the user opened but did not answer
+            SyncAlert();
+        };
+        _svc.Reminders.ListChanged += () =>
+        {
+            UpdateIndicators();
+            if (_alerts.Refresh()) SyncAlert();
+        };
         S.PropertyChanged += OnSettingsChanged;
 
         _cursorTimer.Tick += (_, _) => OnCursorTick();
@@ -88,6 +98,7 @@ public partial class IslandWindow : Window
         Deactivated += (_, _) => { if (_mode == Mode.Expanded && !S.Pinned) SetMode(Mode.Collapsed); };
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(() => PlaceWindow(Island.ActualWidth, Island.ActualHeight), DispatcherPriority.Background);
 
+        _hotkey.Pressed += ToggleControlCenter;
         _hook.MouseDown += (x, y) => Dispatcher.BeginInvoke(() => OnGlobalMouseDown(x, y));
     }
 
@@ -101,7 +112,7 @@ public partial class IslandWindow : Window
         _monitor = Monitors.Resolve(S.MonitorDeviceName);
         ApplyAppearance();
         SetMode(Mode.Collapsed, instant: true);
-        ApplyHotkey();
+        if (ApplyHotkey() is { } hotkeyError) CrashLog.Write(hotkeyError);
         if (S.ReactToGlobalClicks) _hook.Start();
 
         UpdateClock();
@@ -520,7 +531,7 @@ public partial class IslandWindow : Window
         {
             _cursorTimer.Interval = TimeSpan.FromMilliseconds(33);
             if (!_userHidden) ShowIsland();
-            if (_currentAlert is not null) SetMode(Mode.Alert); // тоглоомын үед хойшилсон reminder
+            if (_alerts.Current is not null) SetMode(Mode.Alert); // тоглоомын үед хойшилсон reminder
         }
     }
 
@@ -612,33 +623,32 @@ public partial class IslandWindow : Window
 
     // ═════════════════════ Reminder alerts ═════════════════════
 
-    private void ShowNextAlert()
+    /// <summary>Makes the alert bar match the queue: shows the next alert, or closes the bar when none is left.</summary>
+    private void SyncAlert()
     {
-        if (_currentAlert is not null || _alerts.Count == 0) return;
-        _currentAlert = _alerts.Dequeue();
-        AlertTitle.Text = _currentAlert.Title;
-        AlertTime.Text = "Reminder · " + _currentAlert.DueAt.ToLocalTime().ToString("HH:mm");
+        var alert = _alerts.Current;
+        if (alert?.Id == _shownAlert) return;
+        _shownAlert = alert?.Id;
+        if (alert is null)
+        {
+            if (_mode == Mode.Alert) SetMode(IsCursorOverIsland() ? Mode.Hover : Mode.Collapsed);
+            return;
+        }
+        AlertTitle.Text = alert.Title;
+        AlertTime.Text = "Reminder · " + alert.DueAt.ToLocalTime().ToString("HH:mm");
         if (_fullscreenHidden) return; // Тоглоомын үед саад болохгүй — дараа гарна
         ShowIsland();
         SetMode(Mode.Alert);
     }
 
+    // Both change the book, which raises ListChanged, and that moves the queue on.
     private void AlertSnooze_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentAlert is { } r) _svc.Reminders.Snooze(r.Id, TimeSpan.FromMinutes(5));
-        FinishAlert();
+        if (_alerts.Current is { } r) _svc.Reminders.Snooze(r.Id, TimeSpan.FromMinutes(5));
     }
 
     private void AlertDone_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentAlert is { } r) _svc.Reminders.Complete(r.Id);
-        FinishAlert();
-    }
-
-    private void FinishAlert()
-    {
-        _currentAlert = null;
-        if (_alerts.Count > 0) { ShowNextAlert(); return; }
-        SetMode(IsCursorOverIsland() ? Mode.Hover : Mode.Collapsed);
+        if (_alerts.Current is { } r) _svc.Reminders.Complete(r.Id);
     }
 }

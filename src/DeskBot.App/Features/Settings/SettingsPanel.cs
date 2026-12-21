@@ -11,6 +11,7 @@ using DeskBot.App.Infrastructure.Windows;
 using DeskBot.App.Services;
 using DeskBot.App.UI;
 using DeskBot.App.UI.Windows;
+using DeskBot.Core.Input;
 using DeskBot.Core.Settings;
 
 namespace DeskBot.App.Features.Settings;
@@ -107,12 +108,12 @@ public sealed class SettingsPanel : UserControl, IFeaturePanel
     private void ApplyHotkey()
     {
         var old = S.Hotkey;
-        if (!GlobalHotkey.TryParse(_hotkey.Text, out _, out _))
+        if (HotkeySpec.TryParse(_hotkey.Text, out var spec) is var error && spec is null)
         {
-            Status("Буруу формат. Жишээ: Ctrl+Alt+Space, Win+Shift+D", error: true);
+            Status(GlobalHotkey.Describe(error), error: true);
             return;
         }
-        S.Hotkey = _hotkey.Text.Trim();
+        S.Hotkey = spec.ToString();
         var err = _window.ApplyHotkey();
         if (err is not null)
         {

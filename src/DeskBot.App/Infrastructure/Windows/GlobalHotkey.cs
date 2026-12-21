@@ -1,6 +1,6 @@
 using System;
-using System.Windows.Input;
 using System.Windows.Interop;
+using DeskBot.Core.Input;
 using static DeskBot.App.Infrastructure.Windows.NativeMethods;
 
 namespace DeskBot.App.Infrastructure.Windows;
@@ -19,39 +19,24 @@ internal sealed class GlobalHotkey : IDisposable
     public bool Register(IntPtr hwnd, string gesture)
     {
         Unregister();
-        if (!TryParse(gesture, out var mods, out var vk))
+        if (HotkeySpec.TryParse(gesture, out var spec) is var error && spec is null)
         {
-            LastError = $"'{gesture}' shortcut-ийг уншиж чадсангүй. Жишээ: Ctrl+Alt+Space";
+            LastError = Describe(error);
             return false;
         }
         _source ??= HwndSource.FromHwnd(hwnd);
         _source.AddHook(WndProc);
-        _registered = RegisterHotKey(hwnd, Id, mods | MOD_NOREPEAT, vk);
+        _registered = RegisterHotKey(hwnd, Id, (uint)spec.Modifiers | MOD_NOREPEAT, spec.VirtualKey);
         LastError = _registered ? null : $"'{gesture}' өөр програм ашиглаж байна.";
         return _registered;
     }
 
-    public static bool TryParse(string gesture, out uint mods, out uint vk)
+    public static string Describe(HotkeyError error) => error switch
     {
-        mods = 0; vk = 0;
-        Key key = Key.None;
-        foreach (var raw in gesture.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            switch (raw.ToLowerInvariant())
-            {
-                case "ctrl": case "control": mods |= MOD_CONTROL; break;
-                case "alt": mods |= MOD_ALT; break;
-                case "shift": mods |= MOD_SHIFT; break;
-                case "win": case "windows": mods |= MOD_WIN; break;
-                default:
-                    if (!Enum.TryParse(raw, true, out key)) return false;
-                    break;
-            }
-        }
-        if (key == Key.None || mods == 0) return false;
-        vk = (uint)KeyInterop.VirtualKeyFromKey(key);
-        return vk != 0;
-    }
+        HotkeyError.TypesCharacter => "Энэ хослол тэмдэгт бичдэг. Ctrl эсвэл Win нэмнэ үү.",
+        HotkeyError.NeedsModifier => "Ctrl, Alt, Shift эсвэл Win нэмнэ үү.",
+        _ => "Буруу формат. Жишээ: Ctrl+Alt+Space, Win+Shift+D",
+    };
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
