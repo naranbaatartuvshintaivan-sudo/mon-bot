@@ -16,7 +16,7 @@
 # .NET 10 SDK шаардлагатай
 dotnet build -c Release
 dotnet run --project src/DeskBot.App
-dotnet test                                   # 23 unit test
+dotnet test                                   # 222 unit test
 
 # Release exe (Windows x64, self-contained, нэг файл)
 dotnet publish src/DeskBot.App -c Release -r win-x64 --self-contained true `

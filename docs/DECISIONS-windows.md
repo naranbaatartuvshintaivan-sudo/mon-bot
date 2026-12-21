@@ -1,6 +1,6 @@
 # Windows decisions
 
-Status: **Proposed** until the owner approves it. Nothing here is implemented in W0.
+Status: the owner gave the go-ahead for W1 after a summary of W-2 to W-6. **W-1 is still open**; the code uses the recommendation until it is answered. W-6 can change until the first public release.
 
 ## A. Decisions for the owner
 
@@ -24,6 +24,16 @@ Status: **Proposed** until the owner approves it. Nothing here is implemented in
 **W-9 Global click reaction without a hook.** Replace `WH_MOUSE_LL` with a `GetAsyncKeyState` check on the existing cursor tick. It can miss a click shorter than one tick; that is acceptable for a cosmetic glance.
 
 **W-10 D1 and D2 early.** Both are small and both break an advertised feature. Recommendation: fix them first in W1, with a regression test for D2 once the alert queue is in Core.
+
+**W-11 Visibility setting.** `SmartDodge` (default on) is a new Windows-only key next to the macOS key `AutoHide`; AutoHide wins when both are on, both off means always visible. No migration is needed. Nothing reads it until W2.
+
+**W-12 SmartDodge timing.** Tucks at once when a window takes the place, reveals after the cursor rests 150 ms at the top edge, tucks again after 2.5 s. The rest time is a guess borrowed from the dock design: without it, reaching for a browser tab would reveal the Island. Tune it on a real PC in W2.
+
+**W-13 Alerts, one difference from macOS.** When the user opens an alert, does not answer it and a new reminder fires, the unanswered alert comes back. On macOS the new reminder waits unseen.
+
+**W-14 Hotkey keys.** Accepted: letters, digits, F1 to F12, Space, Enter, Tab, Esc, as on macOS. v0.1 also took other WPF key names; such a saved hotkey falls back to the default.
+
+**W-15 Clipboard marks.** `CanIncludeInClipboardHistory` and `CanUploadToCloudClipboard` hold a yes/no value. The value is not read; their presence alone suppresses the ✓.
 
 ## C. Designs for the Windows-only problems (handoff §7)
 

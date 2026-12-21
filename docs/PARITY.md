@@ -5,6 +5,7 @@ Single status board for the Windows port. The macOS code is the spec and is neve
 - **Spec ref:** `main` @ `fa58df440705a35f848899d679b5f5c55eee720d` ("M6 reactions"), the newest macOS commit on the remote. The only other macOS ref is tag `macos-v0.1.0` (`645d4a1`).
 - **The spec is incomplete.** The project's voice-merge planning note (2026-11-24, not in this repo) cites a local `main` @ `36c4e5e` (M7 Ask AI) that was never pushed. Everything marked **NO SPEC** below is described only in `docs/HANDOFF-windows.md`; its numbers cannot be verified until the newer macOS commits are pushed. Update this ref and re-audit those rows then.
 - **macOS tests at this ref:** 114 (`@Test`, static count; not run, no Swift toolchain here). The handoff mentions 269.
+- **W1 state:** the logic of section 1 is in `DeskBot.Core` with tests (see section 4). The Island, face and services still run v0.1 code except where section 5 says fixed; W2 and W3 connect them. The v0.1 and C# columns below describe the app as audited in W0.
 - **Windows v0.1:** builds with 0 warnings, 23/23 Core tests pass. This was cross-compiled on Linux. **It has never run on real Windows**, so ✅ below means "implemented in code and matches the spec on reading", not "works".
 
 Status: ✅ in code and matches · 🟡 partial or differs · ❌ missing · ⛔ not applicable.
@@ -138,36 +139,39 @@ All Ask, voice and dock constants in handoff §14 are **NO SPEC** at this ref.
 
 ## 4. Tests
 
-| macOS suite | Tests | Ported to C# |
-|---|---|---|
-| ExpressionStateMachine | 14 | 14 |
-| ReminderAndSettings | 9 | 9 |
-| FaceAnimation | 28 | 0 |
-| IslandMode | 20 | 0 |
-| ControlCenterLogic | 14 | 0 |
-| FrameDemand | 9 | 0 |
-| MediaLogic | 9 | 0 |
-| ActivityLogic | 6 | 0 |
-| IslandLayout | 5 | 0 |
-| **Total** | **114** | **23** |
+| macOS suite | Tests | Ported | Not applicable on Windows |
+|---|---|---|---|
+| ExpressionStateMachine | 14 | 14 | |
+| ReminderAndSettings | 9 | 9 | |
+| FaceAnimation | 28 | 27 | `spacingOverridePlacesEyesInNotchEars`: notch |
+| FrameDemand | 9 | 9 | |
+| IslandMode | 20 | 16 | `notchWidensAndAddsInfoRow`, `expandedPlacementKeepsNotchCentered`, `topEdgeOverlappingNotchSnapsToNotch`: notch. `legacyMonitorIDIsMigrated`: a key only early macOS builds wrote |
+| IslandLayout | 5 | 3 | `notchIsWrappedWithEars`, `movedIslandIgnoresNotch`: notch |
+| ControlCenterLogic | 14 | 13 | `memoryLikeActivityMonitor`: Windows reports memory use directly |
+| MediaLogic | 9 | 4 | `parsesSpotifyWithMillisecondDurationAndArtwork`, `parsesMusicSecondsAndPaused`, `stoppedEmptyOrGarbageIsIdle`, `onlyRunningPlayersAreQueried`, `errorCodesMap`: AppleScript |
+| ActivityLogic | 6 | 6 | |
+| **Total** | **114** | **101** | **13** |
 
-91 remain. Notch layout and AppleScript parsing tests will not apply; W1 lists each skipped test with a reason.
+Two tests are ported in part: carbon masks and symbols in `parsesCommonForms`, and poll intervals in `pollingAndExpression`, exist only on macOS.
+
+The C# suite has 222 test cases (a theory counts once per data row). `ParityTests` read the Swift files and compare constants, priorities, enum names, every face and the settings defaults and ranges, so a change on macOS fails the Windows tests.
 
 ## 5. v0.1 defects found by reading the code
 
-None is a proven startup crash, so W0 fixes none of them.
+None is a proven startup crash, so W0 fixed none of them.
 
 | ID | Defect | Where | Phase |
 |---|---|---|---|
-| D1 | The hotkey registers, but nothing subscribes to `Pressed`, so it does nothing | `GlobalHotkey.cs:15` | W3, or a W1 quick fix |
-| D2 | If the user clicks the face during an alert and resolves the reminder in the panel, `_currentAlert` is never cleared and **no later reminder alert shows until restart** | `IslandWindow.xaml.cs:420,617,638` | W1, W3 |
-| D3 | Hotkey parser: digits map to the wrong key, bare F-keys are refused, Shift+letter is accepted, a startup registration failure is not shown | `GlobalHotkey.cs:34-54` | W1 |
+| D1 | The hotkey registers, but nothing subscribes to `Pressed`, so it does nothing | `GlobalHotkey.cs:15` | **Fixed in W1**, not yet seen on Windows |
+| D2 | If the user clicks the face during an alert and resolves the reminder in the panel, `_currentAlert` is never cleared and **no later reminder alert shows until restart** | `IslandWindow.xaml.cs:420,617,638` | **Fixed in W1** (`AlertQueue`, regression test), not yet seen on Windows |
+| D3 | Hotkey parser: digits map to the wrong key, bare F-keys are refused, Shift+letter is accepted, a startup registration failure is not shown | `GlobalHotkey.cs:34-54` | **Fixed in W1**; a startup failure is only logged. The AltGr check needs the layout lookup in W3 |
 | D4 | A global low-level mouse hook is installed by default; handoff §5.2 and §7.8 forbid it | `GlobalMouseHook.cs` | W2 |
 | D5 | The face renders on every frame while visible; idle CPU is unmeasured | `RobotFace.cs` | W2 |
-| D6 | `JsonFileStore` does not catch IO errors (possible startup failure if the file is locked); one bad enum resets all settings | `JsonFileStore.cs` | W1 |
+| D6 | `JsonFileStore` does not catch IO errors (possible startup failure if the file is locked); one bad enum resets all settings | `JsonFileStore.cs` | **Fixed in W1** |
 | D7 | Topmost is re-asserted every 5 s, which fights other topmost windows | `IslandWindow.xaml.cs:499-503` | W2 |
 | D8 | No handling of display change, sleep, lock or resume | `IslandWindow.xaml.cs` | W2, W3 |
 | D9 | Changing the monitor in Settings resets only the horizontal offset | `SettingsPanel.cs` | W3 |
+| D11 | Placing the window throws when the panel is wider than the monitor (large panel setting on a small, scaled display). `IslandPlacement` in Core handles it | `IslandWindow.xaml.cs` (`PlaceWindow`) | W2 |
 | D10 | No application icon in the exe | `DeskBot.App.csproj` | W8 |
 
 ## 6. Documentation versus code
