@@ -580,7 +580,9 @@ public partial class IslandWindow : Window, IAgentStage
         var menu = new ContextMenu();
         void Add(string header, Action action, bool? isChecked = null)
         {
-            var item = new MenuItem { Header = header, IsChecked = isChecked ?? false };
+            // An own TextBlock: the app-wide style would write white text on the system's light menu.
+            var text = new TextBlock { Text = header, Foreground = SystemColors.MenuTextBrush };
+            var item = new MenuItem { Header = text, IsChecked = isChecked ?? false };
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }

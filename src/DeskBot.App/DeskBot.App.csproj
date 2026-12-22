@@ -14,8 +14,12 @@
     <RootNamespace>DeskBot.App</RootNamespace>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
-    <Version>0.1.0</Version>
-    <Product>DeskBot</Product>
+    <Version>0.3.0</Version>
+    <Product>MONBOT</Product>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <StartupObject>DeskBot.App.App</StartupObject>
+    <!-- Where installed copies look for new versions. Public, binaries only. Installed copies keep the address they were built with. -->
+    <UpdateFeed>https://github.com/naranbaatartuvshintaivan-sudo/monbot-releases</UpdateFeed>
     <NoWarn>$(NoWarn);SYSLIB1054;CA1416;MVVMTK0045;WFO0003</NoWarn>
   </PropertyGroup>
 
@@ -23,6 +27,18 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
     <PackageReference Include="NAudio.WinMM" Version="3.4.0" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="UpdateFeed" Value="$(UpdateFeed)" />
+    <AssemblyMetadata Include="DisplayVersion" Value="$(Version)" />
+  </ItemGroup>
+
+  <!-- App.xaml.cs has its own Main: Velopack must run before WPF starts. -->
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
   </ItemGroup>
 
   <ItemGroup>

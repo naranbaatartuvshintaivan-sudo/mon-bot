@@ -24,12 +24,14 @@ public sealed class TrayService : IDisposable
     private readonly CompanionBrain _brain;
     private readonly ReminderService _reminders;
     private readonly VoiceService _voice;
+    private readonly UpdateService _updates;
     private readonly Icon _iconImage;
 
     public event Action? ExitRequested;
 
-    public TrayService(IslandWindow window, AppSettings settings, CompanionBrain brain, ReminderService reminders, VoiceService voice)
+    public TrayService(IslandWindow window, AppSettings settings, CompanionBrain brain, ReminderService reminders, VoiceService voice, UpdateService updates)
     {
+        _updates = updates;
         _voice = voice;
         _brain = brain;
         _reminders = reminders;
@@ -71,6 +73,8 @@ public sealed class TrayService : IDisposable
 #endif
         items.Add("Settings", null, (_, _) => _window.OpenTab("Settings"));
         items.Add(new ToolStripSeparator());
+        if (_updates.NewVersion is { } version)
+            items.Add($"Restart to update to {version}", null, (_, _) => _updates.RequestRestart());
         items.Add("Quit DeskBot", null, (_, _) => ExitRequested?.Invoke());
     }
 

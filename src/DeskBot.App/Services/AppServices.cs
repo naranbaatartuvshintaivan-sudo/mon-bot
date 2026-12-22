@@ -11,4 +11,5 @@ public sealed record AppServices(
     MediaService Media,
     ReminderService Reminders,
     SystemMonitorService System,
-    VoiceService Voice);
+    VoiceService Voice,
+    UpdateService Updates);

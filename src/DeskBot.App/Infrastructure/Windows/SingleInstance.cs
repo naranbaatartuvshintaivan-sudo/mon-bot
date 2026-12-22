@@ -32,6 +32,13 @@ internal sealed class SingleInstance : IDisposable
         return null;
     }
 
+    public static bool IsRunning()
+    {
+        if (!Mutex.TryOpenExisting(MutexName, out var mutex)) return false;
+        mutex.Dispose();
+        return true;
+    }
+
     /// <param name="activated">Called on a thread-pool thread.</param>
     public void Listen(Action activated) =>
         _wait = ThreadPool.RegisterWaitForSingleObject(_signal, (_, _) => activated(), null, Timeout.Infinite, executeOnlyOnce: false);

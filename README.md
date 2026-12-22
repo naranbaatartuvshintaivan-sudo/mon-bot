@@ -6,8 +6,8 @@
 
 ## Ажиллуулах
 
-### Бэлэн exe (хамгийн хялбар)
-1. [Releases](../../releases)-ээс эсвэл build хийгээд `DeskBot.exe`-г ажиллуулна (.NET суулгах шаардлагагүй, self-contained).
+### Суулгах (хамгийн хялбар)
+1. [monbot-releases](https://github.com/naranbaatartuvshintaivan-sudo/monbot-releases/releases)-ээс `MonBot.Desktop-win-Setup.exe`-г татаад ажиллуулна (admin эрх, .NET хэрэггүй). Үүнээс хойш шинэ хувилбар өөрөө суудаг, дахин татах шаардлагагүй.
 2. SmartScreen "Windows protected your PC" гэвэл → **More info → Run anyway** (код sign хийгээгүй учир).
 3. Robot дэлгэцийн дээд төвд гарч ирнэ. Tray icon (хар pill, 2 cyan нүд) → баруун товч → бүх тохиргоо, **Exit**.
 
@@ -25,9 +25,9 @@
 # .NET 10 SDK шаардлагатай
 dotnet build -c Release
 dotnet run --project src/DeskBot.App
-dotnet test                                   # 297 unit test
+dotnet test                                   # 304 unit test
 
-# Release exe (Windows x64, self-contained, нэг файл)
+# Installer: build/pack-windows.sh (docs/RELEASE-windows.md). Суулгалгүй турших ганц exe:
 dotnet publish src/DeskBot.App -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
 ```
@@ -88,6 +88,7 @@ Priority: `Error > Reminder > NewMessage > Preview > UserClick > Battery > Activ
 | CPU / RAM / Battery | ✅ |
 | Game mode (fullscreen илрүүлэх) | ✅ |
 | Global hotkey, Startup with Windows, Tray | ✅ |
+| Installer, автомат шинэчлэлт | ⚠️ Wine дээр ажилласан, Windows дээр **шалгаагүй** ([заавар](docs/RELEASE-windows.md)) |
 | Settings persistence (atomic write, эвдэрвэл backup + default) | ✅ |
 | Reduced motion, Performance mode | ✅ |
 | Gemini Live-аар ярих, computer use | ⚠️ Хуурамч серверээр, Wine дээр шалгасан. Жинхэнэ key, микрофон, Windows дээр **шалгаагүй** ([QA](docs/QA-windows.md)) |
@@ -100,7 +101,7 @@ Priority: `Error > Reminder > NewMessage > Preview > UserClick > Battery > Activ
 - Бүх өгөгдөл local: `%AppData%\DeskBot\settings.json`, `reminders.json`. Log: `%LocalAppData%\DeskBot\logs`.
 - Keyboard input **уншихгүй** (hotkey нь `RegisterHotKey` — зөвхөн тэр хослолыг Windows мэдэгдэнэ).
 - Mouse hook **байхгүй**. Click-ийн тийш харахын тулд cursor-ын байрлал, товчны төлөвийг л үе үе шалгана. Settings → "Хаана ч click хийхэд тийш харах"-аар унтраана.
-- Gemini key тавиагүй бол апп сервер рүү юу ч илгээхгүй. Driver суулгахгүй, admin эрх шаардахгүй.
+- Суулгасан хувилбар өдөрт 1 удаа GitHub-аас шинэ хувилбар байгаа эсэхийг шалгана (Settings-ээс унтраана). Gemini key тавиагүй бол үүнээс өөр сервер рүү хандахгүй. Driver суулгахгүй, admin эрх шаардахгүй.
 - **Ярьж байх үед** микрофоны дуу Google руу явна. 8 секунд чимээгүй бол өөрөө унтарна. Бичлэг хадгалахгүй.
 - **Computer use ажиллаж байх үед** үндсэн дэлгэцийн зураг Google руу явна. Диск рүү бичихгүй. Нууц үг, банкны цонхоо эхлээд хаа.
 - Gemini-ийн үнэгүй багцад илгээсэн дуу, зургийг Google бүтээгдэхүүнээ сайжруулахад ашиглаж, хүн уншиж болно ([нөхцөл](https://ai.google.dev/gemini-api/terms)). Төлбөртэй багцад тэгдэггүй.

@@ -74,6 +74,11 @@ public sealed partial class AppSettings : ObservableObject
     [ObservableProperty] private bool _reactToAppLaunch = true;
     [ObservableProperty] private bool _reactToDownloads;
 
+    // ── Updates ────────────────────────────
+    /// <summary>Look for a new version once a day and download it. Installed copies only.</summary>
+    [ObservableProperty] private bool _autoUpdate = true;
+    [ObservableProperty] private DateTimeOffset? _lastUpdateCheck;
+
     // ── Voice (Gemini Live) ────────────────
     // The API key is not a setting: it lives in Windows Credential Manager.
     /// <summary>Lets the voice session use the mouse and keyboard. Sends screenshots to Google while a task runs.</summary>
