@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -340,7 +341,15 @@ public partial class IslandWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WM_DISPLAYCHANGE) RelayoutSoon(); // resolution changed, or a monitor came or went
+        if (msg == WM_GETMINMAXINFO)
+        {
+            // Windows limits a window to about the screen size, but the transparent padding may hang over the edge.
+            // Not marked as handled: WPF reads the new limit too.
+            var info = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+            info.ptMaxTrackSize = new POINT(short.MaxValue, short.MaxValue);
+            Marshal.StructureToPtr(info, lParam, false);
+        }
+        else if (msg == WM_DISPLAYCHANGE) RelayoutSoon(); // resolution changed, or a monitor came or went
         else if (msg == WM_SETTINGCHANGE) Dispatcher.BeginInvoke(Face.RefreshMotion, DispatcherPriority.Background);
         return IntPtr.Zero;
     }
