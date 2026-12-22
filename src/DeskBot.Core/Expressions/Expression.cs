@@ -24,6 +24,9 @@ public enum Expression
 
     /// <summary>Shown for a moment after the user copies something.</summary>
     Copied,
+
+    /// <summary>The robot talks; the eyes move with the voice.</summary>
+    Speaking,
 }
 
 /// <summary>
@@ -41,6 +44,7 @@ public enum ExpressionSource
     UserClick = 40,
     Preview = 45,     // Face tab дээр хэрэглэгч туршиж үзэх
     NewMessage = 50,
+    Voice = 55,       // a running voice session
     Reminder = 60,
     Error = 70,
 }

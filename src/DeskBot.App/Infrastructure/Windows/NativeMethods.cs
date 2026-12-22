@@ -165,6 +165,12 @@ internal static class NativeMethods
     [DllImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
 
+    public const uint WDA_NONE = 0, WDA_EXCLUDEFROMCAPTURE = 0x11;
+
+    /// <summary>WDA_EXCLUDEFROMCAPTURE needs Windows 10 2004 or newer.</summary>
+    [DllImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint affinity);
+
     public static void AddExStyle(IntPtr hwnd, long flags)
     {
         var style = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();

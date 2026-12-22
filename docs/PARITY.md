@@ -59,10 +59,10 @@ No matching code exists in `macos/`. Windows v0.1 has none of them either.
 |---|---|---|---|---|
 | F1.9 | `GazeController` (still, return, glance, re-acquire) | ❌ | Med | W1, W2 |
 | F2.9 | Springs, anticipation, fade-in at 70 %, 150 ms reduce-motion ease | ❌ | Med | W1, W2 |
-| F2.10 | Voice modes of the Island | ❌ | Med | W1, W5 |
+| F2.10 | Voice modes of the Island | 🟡 one Windows-only mode, not from macOS (DECISIONS W-20) | Med | W1, W5 |
 | F7.3 | `Bored`, wake sequence | ❌ | Low | W1, W2 |
 | F12 | Ask AI (Keychain on macOS, Credential Manager here) | ❌ | Med | W1, W4 |
-| F13 | Voice, `Speaking`, wake word, `ask_claude` | ❌ | **High** | W1, W5 |
+| F13 | Voice, `Speaking`, wake word, `ask_claude` | 🟡 Gemini Live and computer use added ahead of the plan at the owner's request; no wake word, no `ask_claude`. Never run on Windows or against Google | **High** | W1, W5 |
 | F14 | Bottom dock, `TaskbarVisibilityPolicy` | ❌ | **High** | W1, W6 |
 | F15 | Wallpaper | ❌ | **High** | W7 or Parking Lot |
 | F17 | `DistributionDefaults` and its tests | ❌ | Low | W1 |
@@ -92,7 +92,7 @@ No matching code exists in `macos/`. Windows v0.1 has none of them either.
 | Minimum hold | 0.25 s | `Core/ExpressionStateMachine.swift:20` | 0.25 | ✅ |
 | Priorities | ambient 5, cursor 10, music 20, activeTask 30, systemStatus 35, **userAction 38**, userClick 40, preview 45, newMessage 50, reminder 60, error 70 | `Core/RobotExpression.swift:31-41` | same without 38 | 🟡 |
 | `Copied` face | eyeWidth 1.05, eyeHeight 0.95, bottomCut 0.5, offsetY −0.03, glow 1.3, brightness 1.15, check, `#34D399` | `Core/FaceParameters.swift:108-110,66` | none | ❌ |
-| Assistant 32, voice 55 | not in ref | n/a | none | NO SPEC |
+| Assistant 32, voice 55 | not in ref | n/a | voice 55 added | NO SPEC |
 | Gaze 1.2 s / 400 ms / 4–9 s, 30 %, 0.6 s / 150 ms | not in ref | n/a | none | NO SPEC |
 
 ### Island
@@ -155,7 +155,7 @@ All Ask, voice and dock constants in handoff §14 are **NO SPEC** at this ref.
 
 Two tests are ported in part: carbon masks and symbols in `parsesCommonForms`, and poll intervals in `pollingAndExpression`, exist only on macOS.
 
-The C# suite has 251 test cases (a theory counts once per data row). `ParityTests` read the Swift files and compare constants, priorities, enum names, every face and the settings defaults and ranges, so a change on macOS fails the Windows tests.
+The C# suite has 297 test cases (a theory counts once per data row). `ParityTests` read the Swift files and compare constants, priorities, enum names, every face and the settings defaults and ranges, so a change on macOS fails the Windows tests.
 
 ## 5. v0.1 defects found by reading the code
 
@@ -206,7 +206,7 @@ Right-click menu on the Island · music glyph and reminder dot while collapsed �
 | CommunityToolkit.Mvvm | 8.4.0 | 8.4.2 | now |
 | Microsoft.Extensions.DependencyInjection | 10.0.0 | 11.0.1 | now; stay on 10.x with .NET 10 |
 | Anthropic | none | 13.24.0 | W4 |
-| NAudio | none | 3.4.0 | W5 |
+| NAudio.WinMM | 3.4.0 (MIT) | 3.4.0 | added for voice |
 | Microsoft.ML.OnnxRuntime | none | 1.32.0 | W5 |
 | Velopack | none | 1.2.161 | W8 |
 

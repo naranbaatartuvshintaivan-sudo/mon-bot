@@ -12,11 +12,13 @@ using DeskBot.App.Features.ControlCenter;
 using DeskBot.App.Infrastructure;
 using DeskBot.App.Infrastructure.Windows;
 using DeskBot.App.Services;
+using DeskBot.App.Services.Voice;
 using DeskBot.Core.Geometry;
 using DeskBot.Core.Input;
 using DeskBot.Core.Island;
 using DeskBot.Core.Reminders;
 using DeskBot.Core.Settings;
+using DeskBot.Core.Voice;
 using Microsoft.Win32;
 using static DeskBot.App.Infrastructure.Windows.NativeMethods;
 
@@ -28,7 +30,7 @@ namespace DeskBot.App.UI.Windows;
 /// this class feeds them the cursor and the foreground window from one timer and applies the results.
 /// Everything outside the pill is fully transparent, so clicks there reach the window below.
 /// </summary>
-public partial class IslandWindow : Window
+public partial class IslandWindow : Window, IAgentStage
 {
     /// <summary>Room for the glow and the easing overshoot.</summary>
     private static readonly IslandPadding Pad = new(Side: 28, Bottom: 30);
@@ -44,7 +46,7 @@ public partial class IslandWindow : Window
     private readonly IslandModeMachine _machine = new();
     private readonly IslandVisibilityPolicy _visibility = new();
     private readonly ClickWatcher _leftClick = new(), _rightClick = new();
-    private readonly GlobalHotkey _hotkey = new();
+    private readonly GlobalHotkey _hotkey = new(0xB07), _voiceHotkey = new(0xB08);
     private readonly AlertQueue _alerts;
 
     private IntPtr _hwnd;
@@ -93,6 +95,11 @@ public partial class IslandWindow : Window
             if (_alerts.Refresh()) SyncAlert();
         };
         S.PropertyChanged += OnSettingsChanged;
+        _svc.Voice.Stage = this;
+        _svc.Voice.Changed += OnVoiceChanged;
+        _svc.Voice.VoiceLevel += Face.SetVoiceLevel;
+        _svc.Voice.KeyMissing += () => OpenTab("Voice");
+        _svc.Voice.Problem += () => OpenTab("Voice");
 
         _tick.Tick += (_, _) => OnTick();
         _clock.Tick += (_, _) => UpdateClock();
@@ -106,6 +113,7 @@ public partial class IslandWindow : Window
         Deactivated += (_, _) => { if (_machine.OutsideClick(S.Pinned) is not null) Apply(); };
         DpiChanged += (_, _) => RelayoutSoon();
         _hotkey.Pressed += ToggleControlCenter;
+        _voiceHotkey.Pressed += _svc.Voice.Toggle;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -120,6 +128,7 @@ public partial class IslandWindow : Window
         ApplyAppearance();
         Apply(instant: true);
         if (ApplyHotkey() is { } hotkeyError) CrashLog.Write(hotkeyError);
+        if (!_voiceHotkey.Register(_hwnd, S.VoiceHotkey)) CrashLog.Write(_voiceHotkey.LastError ?? "");
         UpdateMini();
         _tick.Start();
     }
@@ -129,6 +138,7 @@ public partial class IslandWindow : Window
         _tick.Stop();
         _clock.Stop();
         _hotkey.Dispose();
+        _voiceHotkey.Dispose();
         SystemEvents.PowerModeChanged -= OnPowerModeChanged; // static events would keep the window alive
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         S.PropertyChanged -= OnSettingsChanged;
@@ -142,6 +152,7 @@ public partial class IslandWindow : Window
 
     public void ToggleControlCenter()
     {
+        _svc.Voice.Stop();
         ShowIsland();
         _machine.Set(IsExpanded ? IslandMode.Collapsed : IslandMode.Expanded);
         Apply();
@@ -155,6 +166,7 @@ public partial class IslandWindow : Window
 
     public void OpenControlCenter()
     {
+        _svc.Voice.Stop();
         ShowIsland();
         _machine.Set(IslandMode.Expanded);
         Apply();
@@ -201,6 +213,7 @@ public partial class IslandWindow : Window
 
     private void HideWindow()
     {
+        _svc.Voice.Stop(); // never listen while nothing shows it
         if (_machine.Mode is not (IslandMode.Collapsed or IslandMode.Alert))
         {
             _machine.Set(IslandMode.Collapsed);
@@ -231,6 +244,7 @@ public partial class IslandWindow : Window
         if (mode != IslandMode.Collapsed) SetTucked(false);
 
         AlertBar.Visibility = mode == IslandMode.Alert ? Visibility.Visible : Visibility.Collapsed;
+        VoiceBar.Visibility = mode == IslandMode.Voice ? Visibility.Visible : Visibility.Collapsed;
         ExpandedActions.Visibility = mode == IslandMode.Expanded ? Visibility.Visible : Visibility.Collapsed;
         RightInfo.IsHitTestVisible = mode == IslandMode.Hover;
         UpdatePinGlyph();
@@ -427,7 +441,7 @@ public partial class IslandWindow : Window
         var inside = !_tucked && _target.Island.Contains(cursor, 2 * monitor.Scale);
         _machine.Pointer(inside, now, TimeSpan.FromMilliseconds(S.HoverDelayMs), TimeSpan.FromMilliseconds(S.AutoCollapseMs));
         // An open drop-down captures the mouse and can reach outside the pill.
-        var busy = Keyboard.FocusedElement is TextBox || Mouse.Captured is not null;
+        var busy = Keyboard.FocusedElement is TextBox or PasswordBox || Mouse.Captured is not null;
         if (_machine.Tick(now, S.Pinned, busy) is not null) Apply();
 
         WatchClicks(p, inside);
@@ -452,7 +466,7 @@ public partial class IslandWindow : Window
     private void CheckFullscreen()
     {
         if (_monitor is null) return;
-        var fullscreen = S.GameModeAutoHide && ForegroundProbe.IsFullscreen(_monitor);
+        var fullscreen = S.GameModeAutoHide && !_svc.Voice.IsActive && ForegroundProbe.IsFullscreen(_monitor);
         if (fullscreen == _fullscreenHidden) return;
         _fullscreenHidden = fullscreen;
         if (fullscreen) HideWindow();
@@ -499,6 +513,7 @@ public partial class IslandWindow : Window
         UpdateFacePaused();
         if (suspended)
         {
+            _svc.Voice.Stop();
             _tick.Stop();
             return;
         }
@@ -543,6 +558,7 @@ public partial class IslandWindow : Window
     {
         Face.Pulse();
         _svc.Brain.Click();
+        if (_svc.Voice.IsActive) { _svc.Voice.Stop(); return; }
         if (_machine.Mode == IslandMode.Alert) { OpenTab("Reminders"); return; }
         _machine.Click();
         Apply();
@@ -631,6 +647,54 @@ public partial class IslandWindow : Window
         ReminderDot.Visibility = collapsed && (soon || _svc.Reminders.Book.HasFiredPending) ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    // ═════════════════════ Voice ═════════════════════
+
+    private void OnVoiceChanged()
+    {
+        var voice = _svc.Voice;
+        if (!voice.IsActive)
+        {
+            _machine.FinishVoice();
+            Apply();
+            if (_alerts.Current is not null && !_fullscreenHidden && !_userHidden) ShowAlert(); // came due meanwhile
+            return;
+        }
+        VoiceTitle.Text = voice.Phase switch
+        {
+            VoicePhase.Connecting => "Холбогдож байна…",
+            VoicePhase.Speaking => "MON BOT",
+            VoicePhase.Working => "Ажиллаж байна",
+            VoicePhase.Asking => "Зөвшөөрөх үү?",
+            _ => "Сонсож байна…",
+        };
+        VoiceLine.Text = voice.Line.Length <= 110 || voice.Phase == VoicePhase.Asking ? voice.Line : "…" + voice.Line[^110..];
+        VoiceLine.ToolTip = voice.Line;
+        VoiceAllow.Visibility = voice.Phase == VoicePhase.Asking ? Visibility.Visible : Visibility.Collapsed;
+        VoiceStop.Content = voice.Phase == VoicePhase.Asking ? "Үгүй" : "Зогсоох";
+        if (_machine.Mode == IslandMode.Voice) return;
+        _fullscreenHidden = false; // the microphone is open, so the Island must be visible
+        ShowIsland();
+        _machine.StartVoice();
+        Apply();
+    }
+
+    private void VoiceAllow_Click(object sender, RoutedEventArgs e) => _svc.Voice.Answer(true);
+
+    private void VoiceStop_Click(object sender, RoutedEventArgs e)
+    {
+        if (_svc.Voice.Phase == VoicePhase.Asking) _svc.Voice.Answer(false);
+        else _svc.Voice.Stop();
+    }
+
+    void IAgentStage.HideFromCapture(bool hide) =>
+        SetWindowDisplayAffinity(_hwnd, hide ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
+
+    void IAgentStage.ClickThrough(bool on)
+    {
+        if (on) AddExStyle(_hwnd, WS_EX_TRANSPARENT);
+        else if (!_tucked) RemoveExStyle(_hwnd, WS_EX_TRANSPARENT);
+    }
+
     // ═════════════════════ Reminder alerts ═════════════════════
 
     /// <summary>Makes the alert bar match the queue: shows the next alert, or closes the bar when none is left.</summary>
@@ -652,6 +716,7 @@ public partial class IslandWindow : Window
 
     private void ShowAlert()
     {
+        if (_svc.Voice.IsActive) return; // shown when the conversation ends
         ShowIsland();
         _machine.ShowAlert();
         Apply();

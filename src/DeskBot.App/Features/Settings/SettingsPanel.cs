@@ -82,7 +82,7 @@ public sealed class SettingsPanel : UserControl, IFeaturePanel
             Ui.Row(_hotkey, new FrameworkElement { Width = 8 }, Ui.Button("Хэрэглэх", ApplyHotkey)),
             _hotkeyStatus,
             Ui.Section("Өгөгдөл ба privacy"),
-            Ui.Caption("Бүх тохиргоо, reminder таны компьютер дээр л хадгалагдана. Keyboard уншихгүй, дэлгэц бичихгүй, юу ч сервер рүү илгээхгүй. Mouse-ийн байрлалыг зөвхөн нүдний animation-д ашиглана."),
+            Ui.Caption("Бүх тохиргоо, reminder таны компьютер дээр л хадгалагдана. Keyboard уншихгүй. Voice-ийг өөрөө асаасан үед л дуу, компьютер удирдаж байх үеийн дэлгэцийн зураг Google Gemini рүү явна. Mouse-ийн байрлалыг зөвхөн нүдний animation-д ашиглана."),
             Ui.Row(
                 Ui.Button("Data folder", () => OpenFolder(AppPaths.DataDir)),
                 Ui.Button("Logs", () => OpenFolder(AppPaths.LogDir))),

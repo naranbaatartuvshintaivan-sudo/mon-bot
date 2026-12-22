@@ -8,6 +8,7 @@ using DeskBot.App.Features.Home;
 using DeskBot.App.Features.Music;
 using DeskBot.App.Features.Reminders;
 using DeskBot.App.Features.Settings;
+using DeskBot.App.Features.Voice;
 using DeskBot.App.Services;
 using DeskBot.App.UI.Windows;
 using DeskBot.Core.Expressions;
@@ -48,6 +49,7 @@ public sealed class ControlCenterView : UserControl
             new("Music", "", "Music", () => new MusicPanel(_svc)),
             new("Reminders", "", "Reminders", () => new RemindersPanel(_svc)),
             new("Face", "", "Face", () => new FacePanel(_svc)),
+            new("Voice", "\uE720", "Voice", () => new VoicePanel(_svc)),
             new("Settings", "", "Settings", () => new SettingsPanel(_svc, _window)),
         };
 

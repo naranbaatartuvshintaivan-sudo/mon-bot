@@ -71,6 +71,35 @@ Run the smoke test below first, with the W2 build. S13 now expects the Island to
 | W2-11 | From the repository folder, mouse still: `powershell -ExecutionPolicy Bypass -File .\tools\measure-cpu.ps1` | Below 2 % of one core | NOT RUN |
 | W2-12 | The same while moving the mouse for 60 s | Record the value | NOT RUN |
 
+## Voice and computer use, checks done without Windows
+
+The real exe under Wine 9 with a **fake Gemini server** that checks every message against Google's published schema. No real key, microphone or Windows was involved.
+
+| Check | Result |
+|---|---|
+| `dotnet test tests/DeskBot.Core.Tests` | PASS, 297/297 |
+| No key, wrong key, good key, key kept after a restart | Seen |
+| Listen, speak, tool call, computer task, spoken result | Seen; no schema errors |
+| Agent clicks, types Cyrillic and Latin text, presses keys in Notepad | Seen |
+| Allow and Deny; mouse takeover; stop during a task; silence ends the session; no microphone | Seen |
+| Island missing from the agent's screenshot (`WDA_EXCLUDEFROMCAPTURE`) | **Does not work under Wine. Check V-6** |
+
+Wine sometimes leaves the left part of the Island undrawn after a size change. It also happens on hover, and the window shape is right at that moment, so it is taken for a Wine fault; look for it in V-2.
+
+## Voice checklist on Windows: NOT RUN
+
+| # | Do | Expect | Result |
+|---|---|---|---|
+| V-1 | Voice tab, paste a Gemini key, press Хадгалах | "✓ Key ажиллаж байна" | NOT RUN |
+| V-2 | Press Ctrl+Alt+V | The Island widens and listens; nothing is cut off | NOT RUN |
+| V-3 | Say something in Mongolian | An answer by voice, mouth moving. If it says the key is wrong although V-1 passed, the header is refused (W-22) | NOT RUN |
+| V-4 | Stay silent for 8 s | It closes; the Windows microphone icon goes away | NOT RUN |
+| V-5 | Switch on step 2 and ask it to write "сайн уу" in Notepad | It does so and tells you | NOT RUN |
+| V-6 | Ask "what do you see at the top center of the screen?" with computer control | It does not describe the robot | NOT RUN |
+| V-7 | Move the mouse during a task | It stops | NOT RUN |
+| V-8 | Ask it to type `dir` in a terminal | It asks first; Үгүй stops it | NOT RUN |
+| V-9 | Ctrl+Alt+V in the apps used every day | No clash. With some layouts Ctrl+Alt is AltGr | NOT RUN |
+
 ## Environment record: NOT RUN
 
 Fill in on the Windows PC (PowerShell):

@@ -1,3 +1,4 @@
+using DeskBot.App.Services.Voice;
 using DeskBot.Core.Settings;
 
 namespace DeskBot.App.Services;
@@ -9,4 +10,5 @@ public sealed record AppServices(
     CompanionBrain Brain,
     MediaService Media,
     ReminderService Reminders,
-    SystemMonitorService System);
+    SystemMonitorService System,
+    VoiceService Voice);

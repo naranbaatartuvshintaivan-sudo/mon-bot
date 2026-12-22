@@ -6,9 +6,9 @@ using static DeskBot.App.Infrastructure.Windows.NativeMethods;
 namespace DeskBot.App.Infrastructure.Windows;
 
 /// <summary>RegisterHotKey-аар global shortcut. Keyboard input уншихгүй — зөвхөн тухайн хослолыг Windows мэдэгдэнэ.</summary>
-internal sealed class GlobalHotkey : IDisposable
+/// <param name="id">Unique within the window.</param>
+internal sealed class GlobalHotkey(int id) : IDisposable
 {
-    private const int Id = 0xB07;
     private HwndSource? _source;
     private bool _registered;
 
@@ -26,7 +26,7 @@ internal sealed class GlobalHotkey : IDisposable
         }
         _source ??= HwndSource.FromHwnd(hwnd);
         _source.AddHook(WndProc);
-        _registered = RegisterHotKey(hwnd, Id, (uint)spec.Modifiers | MOD_NOREPEAT, spec.VirtualKey);
+        _registered = RegisterHotKey(hwnd, id, (uint)spec.Modifiers | MOD_NOREPEAT, spec.VirtualKey);
         LastError = _registered ? null : $"'{gesture}' өөр програм ашиглаж байна.";
         return _registered;
     }
@@ -40,7 +40,7 @@ internal sealed class GlobalHotkey : IDisposable
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WM_HOTKEY && wParam.ToInt32() == Id)
+        if (msg == WM_HOTKEY && wParam.ToInt32() == id)
         {
             Pressed?.Invoke();
             handled = true;
@@ -51,7 +51,7 @@ internal sealed class GlobalHotkey : IDisposable
     private void Unregister()
     {
         if (_source is null) return;
-        if (_registered) UnregisterHotKey(_source.Handle, Id);
+        if (_registered) UnregisterHotKey(_source.Handle, id);
         _source.RemoveHook(WndProc);
         _registered = false;
     }

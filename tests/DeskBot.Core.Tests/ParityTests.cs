@@ -94,20 +94,21 @@ public class ParityTests
             DownloadFiles.PartialExtensions.Order());
     }
 
+    // Speaking and the Voice source come from the voice design; the macOS code for them was never pushed.
     [Fact]
     public void Expression_priorities_match_swift()
     {
         var swift = Regex.Matches(Swift(Core + "RobotExpression.swift"), @"case (\w+) = (\d+)")
             .ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), StringComparer.OrdinalIgnoreCase);
         Assert.Equal(swift.OrderBy(p => p.Value).Select(p => (p.Key.ToUpperInvariant(), p.Value)),
-            Enum.GetValues<ExpressionSource>().Order().Select(s => (s.ToString().ToUpperInvariant(), (int)s)));
+            Enum.GetValues<ExpressionSource>().Where(s => s != ExpressionSource.Voice).Order().Select(s => (s.ToString().ToUpperInvariant(), (int)s)));
     }
 
     [Fact]
     public void Expressions_themes_and_shapes_match_swift()
     {
         var swift = Regex.Matches(Swift(Core + "RobotExpression.swift"), "case \\w+ = \"(\\w+)\"").Select(m => m.Groups[1].Value);
-        Assert.Equal(swift, [.. Enum.GetNames<Expression>(), .. Enum.GetNames<FaceTheme>(), .. Enum.GetNames<EyeShape>()]);
+        Assert.Equal(swift, [.. Enum.GetNames<Expression>().Where(n => n != nameof(Expression.Speaking)), .. Enum.GetNames<FaceTheme>(), .. Enum.GetNames<EyeShape>()]);
     }
 
     [Fact]
@@ -116,7 +117,7 @@ public class ParityTests
         var source = Swift(Core + "FaceParameters.swift");
         var body = source[source.IndexOf("parameters(for e:", StringComparison.Ordinal)..];
         var cases = Regex.Matches(body, @"case \.(\w+):(.*?)(?=case \.|\z)", RegexOptions.Singleline);
-        Assert.Equal(Enum.GetValues<Expression>().Length, cases.Count);
+        Assert.Equal(Enum.GetValues<Expression>().Length - 1, cases.Count); // Speaking
 
         foreach (Match c in cases)
         {
