@@ -5,7 +5,8 @@ namespace DeskBot.Core.Island;
 /// <summary>One monitor. Bounds are physical pixels in virtual-screen coordinates; X and Y can be negative.</summary>
 /// <param name="Id">Stable identity used to remember the user's choice.</param>
 /// <param name="Scale">1.0 = 100 %, 1.5 = 150 %.</param>
-public sealed record MonitorGeometry(string Id, RectD Bounds, double Scale, bool IsPrimary = false);
+/// <param name="Alias">Another id that older settings may hold for this monitor.</param>
+public sealed record MonitorGeometry(string Id, RectD Bounds, double Scale, bool IsPrimary = false, string? Alias = null);
 
 /// <summary>Transparent space around the pill inside its window, in DIPs (glow and overshoot).</summary>
 public readonly record struct IslandPadding(double Side, double Bottom);
@@ -22,7 +23,8 @@ public static class IslandPlacement
 
     /// <summary>The remembered monitor, or the primary one when it is unplugged.</summary>
     public static MonitorGeometry? Resolve(IReadOnlyList<MonitorGeometry> monitors, string? id) =>
-        (string.IsNullOrEmpty(id) ? null : monitors.FirstOrDefault(m => m.Id == id))
+        (string.IsNullOrEmpty(id) ? null : monitors.FirstOrDefault(m => m.Id == id)
+            ?? monitors.FirstOrDefault(m => m.Alias == id))
         ?? monitors.FirstOrDefault(m => m.IsPrimary)
         ?? monitors.FirstOrDefault();
 
