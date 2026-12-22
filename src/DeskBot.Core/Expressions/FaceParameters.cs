@@ -89,6 +89,14 @@ public static class FaceLibrary
         Expression.LowBattery => Neutral with { LidTop = 0.25, LidAngle = -6, Glow = 0.8, Brightness = 0.85, SemanticColor = Amber, Overlay = FaceOverlay.Battery },
         Expression.Music => Neutral with { BottomCut = 0.42, Bounce = 0.045, BounceSpeed = 8.5, Glow = 1.2, Brightness = 1.1, Overlay = FaceOverlay.Notes },
         Expression.Copied => Neutral with { EyeWidth = 1.05, EyeHeight = 0.95, BottomCut = 0.5, OffsetY = -0.03, Glow = 1.3, Brightness = 1.15, Overlay = FaceOverlay.Check },
+        Expression.Speaking => Speaking(0),
         _ => Neutral,
+    };
+
+    /// <param name="level">Loudness of the robot's voice, 0..1.</param>
+    public static FaceParameters Speaking(double level) => Neutral with
+    {
+        EyeHeight = 1 - 0.28 * level, BottomCut = 0.15 + 0.25 * level, Glow = 1 + 0.3 * level,
+        Bounce = 0.02, BounceSpeed = 5, // keeps the face at full frame rate while it talks
     };
 }

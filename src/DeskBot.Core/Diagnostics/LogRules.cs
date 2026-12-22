@@ -14,11 +14,14 @@ public static partial class LogRules
 
     public static bool HasRoom(long currentBytes, long entryBytes) => currentBytes + entryBytes <= MaxFileBytes;
 
-    /// <summary>Replaces absolute paths: exception messages can hold the user's name and file names.</summary>
-    public static string Redact(string text) => AbsolutePath().Replace(text, "<path>");
+    /// <summary>Replaces absolute paths, because exception messages can hold the user's name and file names, and Google API keys.</summary>
+    public static string Redact(string text) => ApiKey().Replace(AbsolutePath().Replace(text, "<path>"), "<key>");
 
     [GeneratedRegex(@"^deskbot-\d{8}\.log$")]
     private static partial Regex LogName();
+
+    [GeneratedRegex(@"\b(?:AIza|AQ\.)[\w\-]{20,}")]
+    private static partial Regex ApiKey();
 
     // An unquoted path can contain spaces, so it runs to the next character a path cannot hold.
     [GeneratedRegex(@"(?:\b[A-Za-z]:\\|\\\\)[^:*?""'<>|\r\n]*")]

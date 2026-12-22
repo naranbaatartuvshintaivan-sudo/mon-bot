@@ -9,6 +9,8 @@ public enum IslandMode
     Hover,
     Alert,
     Expanded,
+    /// <summary>A voice session: what the robot hears, says or does. Ends only through <see cref="IslandModeMachine.FinishVoice"/>.</summary>
+    Voice,
 }
 
 /// <summary>Island size for each mode, in DIPs. Port of IslandSizing (IslandMode.swift) without the notch.</summary>
@@ -18,6 +20,8 @@ public readonly record struct IslandSizing(
 {
     public const double AlertBarHeight = 58;
     public const double MinAlertWidth = 400;
+    public const double VoiceWidth = 440;
+    public const double VoiceBarHeight = 64;
 
     public static IslandSizing From(AppSettings s) =>
         new(s.IslandWidth, s.IslandHeight, s.HoverWidth, s.PanelWidth, s.PanelHeight);
@@ -32,6 +36,7 @@ public readonly record struct IslandSizing(
         IslandMode.Collapsed => new(IslandWidth, HeaderHeight(mode)),
         IslandMode.Hover => new(HoverWidth, HeaderHeight(mode)),
         IslandMode.Alert => new(Math.Max(HoverWidth, MinAlertWidth), HeaderHeight(mode) + AlertBarHeight),
+        IslandMode.Voice => new(Math.Max(HoverWidth, VoiceWidth), HeaderHeight(mode) + VoiceBarHeight),
         _ => new(PanelWidth, PanelHeight),
     };
 }
@@ -102,6 +107,13 @@ public sealed class IslandModeMachine
     public void FinishAlert()
     {
         if (Mode == IslandMode.Alert) Set(IsPointerInside ? IslandMode.Hover : IslandMode.Collapsed);
+    }
+
+    public void StartVoice() => Set(IslandMode.Voice);
+
+    public void FinishVoice()
+    {
+        if (Mode == IslandMode.Voice) Set(IsPointerInside ? IslandMode.Hover : IslandMode.Collapsed);
     }
 
     public IslandMode? Set(IslandMode mode)

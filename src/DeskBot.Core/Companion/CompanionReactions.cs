@@ -55,6 +55,10 @@ public sealed class CompanionReactions(ExpressionStateMachine machine)
     public void Copied(DateTimeOffset now) =>
         machine.Set(ExpressionSource.UserAction, Expression.Copied, now, ClipboardPolicy.CheckDuration);
 
+    /// <summary>The face of a voice session. Null ends it.</summary>
+    public void Voice(Expression? e, DateTimeOffset now) =>
+        SetOrClear(ExpressionSource.Voice, e ?? Expression.Idle, e is not null, now);
+
     /// <summary>An app is starting or a file is downloading.</summary>
     public void Busy(bool on, DateTimeOffset now)
     {

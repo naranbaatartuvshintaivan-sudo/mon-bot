@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using DeskBot.App.Infrastructure;
 using DeskBot.App.Infrastructure.Windows;
+using DeskBot.App.Services.Voice;
 using DeskBot.App.UI.Controls;
 using DeskBot.App.UI.Windows;
 using DeskBot.Core.Expressions;
@@ -22,12 +23,14 @@ public sealed class TrayService : IDisposable
     private readonly AppSettings _settings;
     private readonly CompanionBrain _brain;
     private readonly ReminderService _reminders;
+    private readonly VoiceService _voice;
     private readonly Icon _iconImage;
 
     public event Action? ExitRequested;
 
-    public TrayService(IslandWindow window, AppSettings settings, CompanionBrain brain, ReminderService reminders)
+    public TrayService(IslandWindow window, AppSettings settings, CompanionBrain brain, ReminderService reminders, VoiceService voice)
     {
+        _voice = voice;
         _brain = brain;
         _reminders = reminders;
         _window = window;
@@ -47,6 +50,7 @@ public sealed class TrayService : IDisposable
         items.Clear();
         items.Add(_window.IsHiddenByUser ? "Show DeskBot" : "Hide DeskBot", null, (_, _) => _window.SetHiddenByUser(!_window.IsHiddenByUser));
         items.Add($"{(_window.IsExpanded ? "Close" : "Open")} Control Center  ({_settings.Hotkey})", null, (_, _) => _window.ToggleControlCenter());
+        items.Add($"{(_voice.IsActive ? "Stop talking" : "Talk")}  ({_settings.VoiceHotkey})", null, (_, _) => _voice.Toggle());
         items.Add(new ToolStripSeparator());
 
         items.Add(Item("Pin Control Center", _settings.Pinned, () => _settings.Pinned = !_settings.Pinned));

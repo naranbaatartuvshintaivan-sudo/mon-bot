@@ -43,6 +43,22 @@ Status: the owner gave the go-ahead for W1 after a summary of W-2 to W-6, and ch
 
 **W-19 Simulations.** The tray's Simulate submenu exists only in Debug builds, as on macOS. The test zip is a Release build and does not have it.
 
+**W-20 Voice before its phase.** The owner asked for Gemini Live and computer use before W3 and W4. The macOS voice code is not in the repository, so this is a Windows design; compare it with macOS once that is pushed. Left out: wake word, reconnecting, `ask_claude`. `Ctrl+Alt+V` starts and stops a conversation, no key is held.
+
+**W-21 Two models.** Computer use is not a Live tool. The Live model calls our function `control_computer`, and `ComputerAgent` runs that task with `generateContent`. Model names are settings, so a retired model needs no new build.
+
+**W-22 The key.** Pasted once in the Voice tab, checked with a free request, stored in Credential Manager (`DeskBot/gemini-api-key`). It travels in the `x-goog-api-key` header, never in an address. Google's page for the WebSocket shows only `?key=`, so **the header on the WebSocket must be confirmed with a real key** (QA V-3). Builds other than Debug cannot be pointed at another server.
+
+**W-23 Computer control is off until switched on.** Then:
+- The user must allow: every step Gemini marks `require_confirmation` (and any mark we do not know), typing or Enter in a terminal or the Run box, and Shift+Delete. A step Gemini blocks ends the task.
+- Moving the mouse more than 40 pixels, the Stop button or `Ctrl+Alt+V` ends it. Limits: 40 turns, 5 minutes.
+- The agent's clicks pass through the Island, so it cannot press Allow. The permission holds only while the same window is in front.
+- Only `http` and `https` addresses are opened.
+
+This lowers the risk that text on a web page gives the robot orders; it does not remove it. The robot has the user's own rights.
+
+**W-24 Half-duplex.** While the robot speaks, silence is sent instead of the microphone, so it does not answer itself through the speakers. The user cannot talk over it.
+
 ## C. Designs for the Windows-only problems (handoff §7)
 
 1. **No notch.** `IslandVisibilityPolicy` in Core. Input: mode, pinned, foreground window bounds and maximized state, Island rect, cursor, time. Output: shown, tucked or hidden. SmartDodge tucks when the foreground window on the same monitor is maximized or overlaps the Island rect. Tucked = the existing 4 DIP peek strip, click-through. Reveal: top-edge dwell, hotkey, or an alert. Never tucks while expanded, in an alert or pinned. Reuses the auto-hide constants (2.5 s, edge 8, margin 40).

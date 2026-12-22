@@ -5,6 +5,7 @@ using System.Windows;
 using DeskBot.App.Infrastructure;
 using DeskBot.App.Infrastructure.Windows;
 using DeskBot.App.Services;
+using DeskBot.App.Services.Voice;
 using DeskBot.App.UI.Controls;
 using DeskBot.App.UI.Windows;
 using DeskBot.Core.Settings;
@@ -52,6 +53,7 @@ public partial class App : Application
         sc.AddSingleton<SystemMonitorService>();
         sc.AddSingleton<ReminderService>();
         sc.AddSingleton<CompanionBrain>();
+        sc.AddSingleton<VoiceService>();
         sc.AddSingleton<AppServices>();
         sc.AddSingleton<IslandWindow>();
         sc.AddSingleton<TrayService>();
@@ -112,6 +114,7 @@ public partial class App : Application
         try
         {
             _services?.GetService<SettingsService>()?.Flush();
+            _services?.GetService<VoiceService>()?.Stop();
             _services?.GetService<IslandWindow>()?.Close(); // releases the hotkey and timers
         }
         catch (Exception ex) { CrashLog.Write("Exit алдаа", ex); }

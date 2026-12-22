@@ -62,6 +62,9 @@ public sealed class CompanionBrain : IDisposable
 
     public void Preview(Expression e) => _reactions.Preview(e, Now);
 
+    /// <summary>The face of the voice session; null when it ends.</summary>
+    public void Voice(Expression? e) => _reactions.Voice(e, Now);
+
     public void ReportError() => _reactions.Error(Now);
 
 #if DEBUG

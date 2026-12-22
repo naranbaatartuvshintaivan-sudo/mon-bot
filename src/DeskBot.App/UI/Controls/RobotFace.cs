@@ -51,6 +51,9 @@ public sealed class RobotFace : FrameworkElement
         set { _animator.SetExpression(value); Wake(); }
     }
 
+    /// <summary>Loudness of the robot's voice, 0..1.</summary>
+    public void SetVoiceLevel(double level) => _animator.SetVoiceLevel(level);
+
     public bool IsCursorNear => _animator.IsCursorNear;
 
     /// <summary>Stops all drawing, for example while the Island is tucked or the session is locked.</summary>

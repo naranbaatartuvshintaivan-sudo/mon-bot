@@ -97,6 +97,22 @@
                     </StackPanel>
                 </Grid>
 
+                <!-- ── Voice bar: what the robot hears, says or does ── -->
+                <Grid x:Name="VoiceBar" Grid.Row="1" Margin="16,2,12,10" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="VoiceTitle" FontWeight="SemiBold" />
+                        <TextBlock x:Name="VoiceLine" Style="{StaticResource Caption}" TextWrapping="Wrap" MaxHeight="32" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <Button x:Name="VoiceAllow" Focusable="False" Style="{StaticResource AccentButton}" Margin="0,0,6,0" Content="Зөвшөөрөх" Click="VoiceAllow_Click" />
+                        <Button x:Name="VoiceStop" Focusable="False" Style="{StaticResource PillButton}" Margin="0" Content="Зогсоох" Click="VoiceStop_Click" />
+                    </StackPanel>
+                </Grid>
+
                 <!-- ── Expanded control center ── -->
                 <ContentControl x:Name="PanelHost" Grid.Row="1" Visibility="Collapsed" Opacity="0" Focusable="False" />
             </Grid>

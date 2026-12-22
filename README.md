@@ -2,7 +2,7 @@
 
 > Windows desktop-ийн дээд хэсэгт амьдардаг жижигхэн дижитал амьтан. Cursor-ыг чинь нүдээрээ дагаж, анивчиж, сэтгэл хөдлөлөө илэрхийлнэ. Түүн дээр дарахад хөгжим, reminder, тохиргоо зэрэг хэрэгслүүд Dynamic Island хэлбэрээр нээгдэнэ.
 
-**DeskBot бол JARVIS биш.** Voice assistant ч биш, chatbot ч биш. Чимээгүй, өхөөрдөм, хэрэглэгчид саад болдоггүй. AI feature бүгд унтраалттай байсан ч robot өөрөө сонирхол татахуйц байх ёстой.
+**DeskBot бол JARVIS биш.** Чимээгүй, өхөөрдөм, хэрэглэгчид саад болдоггүй. Дуугаар ярих, компьютер удирдах нь сонголт: key тавих хүртэл унтраалттай, AI-гүй байсан ч robot өөрөө сонирхол татахуйц байх ёстой.
 
 ## Ажиллуулах
 
@@ -11,12 +11,21 @@
 2. SmartScreen "Windows protected your PC" гэвэл → **More info → Run anyway** (код sign хийгээгүй учир).
 3. Robot дэлгэцийн дээд төвд гарч ирнэ. Tray icon (хар pill, 2 cyan нүд) → баруун товч → бүх тохиргоо, **Exit**.
 
+### API key тавих (2 минут, ярихад л хэрэгтэй)
+1. Robot дээр click → **Voice** таб.
+2. **Key авах** → Google AI Studio дээр key үүсгээд хуул.
+3. **1. API KEY-ГЭЭ ЭНД ТАВЬ** гэсэн нүдэнд Ctrl+V → **Хадгалах**. ✓ гарвал болсон.
+4. Компьютероо удирдуулах бол 2-р картын унтраалгыг асаа.
+5. `Ctrl+Alt+V` дараад ярь. Жишээ нь: *"Notepad нээгээд сайн уу гэж бич"*.
+
+⚠️ Key-г код, chat, GitHub, screenshot-д **бүү тавь**. Апп түүнийг зөвхөн Windows Credential Manager-т хадгална.
+
 ### Source-оос
 ```powershell
 # .NET 10 SDK шаардлагатай
 dotnet build -c Release
 dotnet run --project src/DeskBot.App
-dotnet test                                   # 251 unit test
+dotnet test                                   # 297 unit test
 
 # Release exe (Windows x64, self-contained, нэг файл)
 dotnet publish src/DeskBot.App -c Release -r win-x64 --self-contained true `
@@ -46,6 +55,7 @@ open build/DeskBot.app
 | Чирэх | Байрлал солих (дэлгэц хооронд ч болно). Төв/дээд ирмэгт соронзон мэт наалдана |
 | Баруун click | Pin, байрлал түгжих/reset, нуух, хаах |
 | `Ctrl+Alt+Space` | Control center нээх/хаах (Settings-ээс солино) |
+| `Ctrl+Alt+V` | Ярьж эхлэх / зогсоох (Gemini key хэрэгтэй) |
 | `Esc` | Panel хаах |
 | Хаа нэгтээ click | Robot тийшээ хальт харна |
 
@@ -80,7 +90,7 @@ Priority: `Error > Reminder > NewMessage > Preview > UserClick > Battery > Activ
 | Global hotkey, Startup with Windows, Tray | ✅ |
 | Settings persistence (atomic write, эвдэрвэл backup + default) | ✅ |
 | Reduced motion, Performance mode | ✅ |
-| Listening expression | ⚠️ Animation л, mic-д холбогдоогүй (mic feature нэмэгдэхэд audio-reactive болно) |
+| Gemini Live-аар ярих, computer use | ⚠️ Хуурамч серверээр, Wine дээр шалгасан. Жинхэнэ key, микрофон, Windows дээр **шалгаагүй** ([QA](docs/QA-windows.md)) |
 | Widgets, Clipboard, Focus, File Shelf, Apps, Quick Code, Notifications tab | ⏳ [ROADMAP](docs/ROADMAP.md) |
 | Google Calendar OAuth | ⏳ ROADMAP — local reminder ажиллаж байна |
 | Light mode | ⏳ |
@@ -90,7 +100,10 @@ Priority: `Error > Reminder > NewMessage > Preview > UserClick > Battery > Activ
 - Бүх өгөгдөл local: `%AppData%\DeskBot\settings.json`, `reminders.json`. Log: `%LocalAppData%\DeskBot\logs`.
 - Keyboard input **уншихгүй** (hotkey нь `RegisterHotKey` — зөвхөн тэр хослолыг Windows мэдэгдэнэ).
 - Mouse hook **байхгүй**. Click-ийн тийш харахын тулд cursor-ын байрлал, товчны төлөвийг л үе үе шалгана. Settings → "Хаана ч click хийхэд тийш харах"-аар унтраана.
-- Дэлгэц бичихгүй, сервер рүү юу ч илгээхгүй. Driver суулгахгүй, admin эрх шаардахгүй.
+- Gemini key тавиагүй бол апп сервер рүү юу ч илгээхгүй. Driver суулгахгүй, admin эрх шаардахгүй.
+- **Ярьж байх үед** микрофоны дуу Google руу явна. 8 секунд чимээгүй бол өөрөө унтарна. Бичлэг хадгалахгүй.
+- **Computer use ажиллаж байх үед** үндсэн дэлгэцийн зураг Google руу явна. Диск рүү бичихгүй. Нууц үг, банкны цонхоо эхлээд хаа.
+- Gemini-ийн үнэгүй багцад илгээсэн дуу, зургийг Google бүтээгдэхүүнээ сайжруулахад ашиглаж, хүн уншиж болно ([нөхцөл](https://ai.google.dev/gemini-api/terms)). Төлбөртэй багцад тэгдэггүй.
 
 ## Архитектур
 

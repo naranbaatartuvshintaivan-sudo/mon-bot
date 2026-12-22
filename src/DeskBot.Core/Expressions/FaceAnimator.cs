@@ -105,6 +105,12 @@ public sealed class FaceAnimator
         TransitionProgress = 0;
     }
 
+    /// <summary>Loudness of the robot's voice, 0..1. Only visible while it is speaking.</summary>
+    public void SetVoiceLevel(double level)
+    {
+        if (Expression == Expression.Speaking) To = FaceLibrary.Speaking(Math.Clamp(level, 0, 1));
+    }
+
     public void SetCursor(double dx, double dy)
     {
         var p = new Vec2(dx, dy);
