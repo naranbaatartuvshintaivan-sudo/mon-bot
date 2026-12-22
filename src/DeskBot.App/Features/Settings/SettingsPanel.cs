@@ -26,11 +26,14 @@ public sealed class SettingsPanel : UserControl, IFeaturePanel
     private readonly ComboBox _background = new() { Width = 140 };
     private readonly TextBox _hotkey = new() { Width = 150 };
     private readonly TextBlock _hotkeyStatus = Ui.Caption("");
+    private readonly TextBlock _updateStatus = Ui.Caption("");
+    private readonly Button _updateButton;
 
     public SettingsPanel(AppServices svc, IslandWindow window)
     {
         _svc = svc;
         _window = window;
+        _updateButton = Ui.Button("", UpdateClicked);
 
         var root = new Grid();
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -78,6 +81,10 @@ public sealed class SettingsPanel : UserControl, IFeaturePanel
             Ui.Toggle("Game mode — fullscreen үед нуугдана", S, nameof(AppSettings.GameModeAutoHide)),
             Ui.Toggle("Performance mode — effect багатай", S, nameof(AppSettings.PerformanceMode)),
             Ui.Toggle("Windows-той хамт асах", S, nameof(AppSettings.StartWithWindows)),
+            Ui.Section("Шинэчлэлт"),
+            _updateStatus,
+            Ui.Row(_updateButton),
+            Ui.Toggle("Өөрөө шинэчлэгдэнэ (өдөр бүр)", S, nameof(AppSettings.AutoUpdate)),
             Ui.Section("Global shortcut"),
             Ui.Row(_hotkey, new FrameworkElement { Width = 8 }, Ui.Button("Хэрэглэх", ApplyHotkey)),
             _hotkeyStatus,
@@ -85,8 +92,7 @@ public sealed class SettingsPanel : UserControl, IFeaturePanel
             Ui.Caption("Бүх тохиргоо, reminder таны компьютер дээр л хадгалагдана. Keyboard уншихгүй. Voice-ийг өөрөө асаасан үед л дуу, компьютер удирдаж байх үеийн дэлгэцийн зураг Google Gemini рүү явна. Mouse-ийн байрлалыг зөвхөн нүдний animation-д ашиглана."),
             Ui.Row(
                 Ui.Button("Data folder", () => OpenFolder(AppPaths.DataDir)),
-                Ui.Button("Logs", () => OpenFolder(AppPaths.LogDir))),
-            Ui.Caption($"DeskBot v{typeof(SettingsPanel).Assembly.GetName().Version?.ToString(3)}"));
+                Ui.Button("Logs", () => OpenFolder(AppPaths.LogDir))));
 
         root.Children.Add(new ScrollViewer { Content = left, Padding = new Thickness(0, 0, 8, 0) });
         var rs = new ScrollViewer { Content = right, Padding = new Thickness(0, 0, 8, 0) };
@@ -102,9 +108,35 @@ public sealed class SettingsPanel : UserControl, IFeaturePanel
         var current = Monitors.Resolve(S.MonitorDeviceName)?.Id;
         _monitors.SelectedItem = items.FirstOrDefault(i => (string)i.Tag == current);
         _hotkeyStatus.Text = "";
+        _svc.Updates.Changed += ShowUpdateState;
+        ShowUpdateState();
     }
 
-    public void OnHidden() { }
+    public void OnHidden() => _svc.Updates.Changed -= ShowUpdateState;
+
+    private void ShowUpdateState()
+    {
+        var u = _svc.Updates;
+        _updateStatus.Text = $"MONBOT {u.CurrentVersion}. " + u.State switch
+        {
+            UpdateState.NotInstalled => "Zip-ээс ажиллаж байгаа хувилбар өөрөө шинэчлэгдэхгүй. Setup файлаар нэг удаа суулга.",
+            UpdateState.Checking => "Шалгаж байна…",
+            UpdateState.Downloading => $"Шинэ хувилбар татаж байна… {u.Progress}%",
+            UpdateState.UpToDate => "Хамгийн сүүлийн хувилбар.",
+            UpdateState.Ready => $"{u.NewVersion} татагдсан. Апп хаагдахад өөрөө суух бөгөөд тохиргоо хэвээр үлдэнэ.",
+            UpdateState.Failed => "Шалгаж чадсангүй. Интернэтээ шалгаад дахин оролдоорой.",
+            _ => "",
+        };
+        _updateButton.Content = u.State == UpdateState.Ready ? "Одоо шинэчлэх" : "Шинэчлэлт шалгах";
+        _updateButton.IsEnabled = u.State is not (UpdateState.Checking or UpdateState.Downloading);
+        _updateButton.Visibility = u.State == UpdateState.NotInstalled ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void UpdateClicked()
+    {
+        if (_svc.Updates.State == UpdateState.Ready) _svc.Updates.RequestRestart();
+        else _ = _svc.Updates.CheckAsync();
+    }
 
     private void ApplyHotkey()
     {

@@ -208,6 +208,6 @@ Right-click menu on the Island Â· music glyph and reminder dot while collapsed Â
 | Anthropic | none | 13.24.0 | W4 |
 | NAudio.WinMM | 3.4.0 (MIT) | 3.4.0 | added for voice |
 | Microsoft.ML.OnnxRuntime | none | 1.32.0 | W5 |
-| Velopack | none | 1.2.161 | W8 |
+| Velopack | 1.2.161 | 1.2.161 | Added early (W-25) |
 
 No known vulnerable packages in the current tree. Licenses of the new packages are to be checked when each is proposed.

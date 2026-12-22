@@ -59,6 +59,12 @@ This lowers the risk that text on a web page gives the robot orders; it does not
 
 **W-24 Half-duplex.** While the robot speaks, silence is sent instead of the microphone, so it does not answer itself through the speakers. The user cannot talk over it.
 
+**W-25 Updates before W8.** The owner asked not to delete and download the app for every version. The Velopack installer and updater of W8 come early; signing, the soak test and `INSTALL-MN.md` stay in W8. One check per day (can be switched off), download in the background, installed when the app closes. No pop-up: Settings and the tray menu show it.
+
+**W-26 Update address.** Fixed at build time to the public repository `monbot-releases`, which holds binaries only, so the source repository can become private and no token is inside the app. See `docs/RELEASE-windows.md`.
+
+**W-27 Pack script in Bash,** not PowerShell as in the handoff: the same script runs on the Windows runner (Git Bash) and in the Linux container, where it was tested.
+
 ## C. Designs for the Windows-only problems (handoff §7)
 
 1. **No notch.** `IslandVisibilityPolicy` in Core. Input: mode, pinned, foreground window bounds and maximized state, Island rect, cursor, time. Output: shown, tucked or hidden. SmartDodge tucks when the foreground window on the same monitor is maximized or overlaps the Island rect. Tucked = the existing 4 DIP peek strip, click-through. Reveal: top-edge dwell, hotkey, or an alert. Never tucks while expanded, in an alert or pinned. Reuses the auto-hide constants (2.5 s, edge 8, margin 40).

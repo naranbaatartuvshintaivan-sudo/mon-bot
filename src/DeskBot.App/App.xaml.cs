@@ -10,6 +10,7 @@ using DeskBot.App.UI.Controls;
 using DeskBot.App.UI.Windows;
 using DeskBot.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
+using Velopack;
 
 namespace DeskBot.App;
 
@@ -18,6 +19,20 @@ public partial class App : Application
     private SingleInstance? _instance;
     private ServiceProvider? _services;
     private bool _exiting;
+
+    [STAThread]
+    private static void Main()
+    {
+        // During install, update and uninstall Velopack starts this exe with its own arguments and Run() ends the process.
+        VelopackApp.Build()
+            .SetAutoApplyOnStartup(!SingleInstance.IsRunning()) // a second launch must not replace files under the first one
+            .OnBeforeUninstallFastCallback(_ => StartupRegistration.Apply(false))
+            .Run();
+
+        var app = new App();
+        app.InitializeComponent();
+        app.Run();
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -54,6 +69,7 @@ public partial class App : Application
         sc.AddSingleton<ReminderService>();
         sc.AddSingleton<CompanionBrain>();
         sc.AddSingleton<VoiceService>();
+        sc.AddSingleton<UpdateService>();
         sc.AddSingleton<AppServices>();
         sc.AddSingleton<IslandWindow>();
         sc.AddSingleton<TrayService>();
@@ -65,8 +81,10 @@ public partial class App : Application
 
         var island = _services.GetRequiredService<IslandWindow>();
         var tray = _services.GetRequiredService<TrayService>();
-        island.ExitRequested += ExitApp;
-        tray.ExitRequested += ExitApp;
+        var updates = _services.GetRequiredService<UpdateService>();
+        island.ExitRequested += () => ExitApp();
+        tray.ExitRequested += () => ExitApp();
+        updates.RestartRequested += () => ExitApp(restart: true);
 
         island.Show();
         tray.Show();
@@ -77,7 +95,9 @@ public partial class App : Application
         _services.GetRequiredService<CompanionBrain>().Start();
         _ = _services.GetRequiredService<MediaService>().InitAsync();
 
-        CrashLog.Write("DeskBot started");
+        updates.Start();
+
+        CrashLog.Write($"DeskBot {updates.CurrentVersion} started");
     }
 
     /// <summary>One failed action must not take the companion down.</summary>
@@ -107,7 +127,7 @@ public partial class App : Application
         }
     }
 
-    private void ExitApp()
+    private void ExitApp(bool restart = false)
     {
         if (_exiting) return;
         _exiting = true;
@@ -118,6 +138,8 @@ public partial class App : Application
             _services?.GetService<IslandWindow>()?.Close(); // releases the hotkey and timers
         }
         catch (Exception ex) { CrashLog.Write("Exit алдаа", ex); }
+        // Only here, not in OnExit: at sign-out Windows could stop the updater halfway. The next start applies it then.
+        _services?.GetService<UpdateService>()?.ApplyAfterExit(restart);
         Shutdown();
     }
 

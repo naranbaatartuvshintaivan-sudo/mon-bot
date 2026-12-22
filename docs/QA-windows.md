@@ -100,6 +100,32 @@ Wine sometimes leaves the left part of the Island undrawn after a size change. I
 | V-8 | Ask it to type `dir` in a terminal | It asks first; Үгүй stops it | NOT RUN |
 | V-9 | Ctrl+Alt+V in the apps used every day | No clash. With some layouts Ctrl+Alt is AltGr | NOT RUN |
 
+## Installer and updates
+
+Seen under Wine 9 with the real installer and a local update server, 0.3.0 → 0.3.1:
+
+| Check | Result |
+|---|---|
+| `dotnet test tests/DeskBot.Core.Tests` | PASS, 304/304 |
+| Setup installs without questions, keeps the settings of the zip version, moves autostart to the new place | Seen |
+| The new version arrives by itself; the download is a delta of about 0.2 MB instead of 83 MB | Seen |
+| "Одоо шинэчлэх" restarts into 0.3.1 with the same settings | Seen, about 6 s |
+| Quit installs it without starting again | Seen |
+| Killed with an update waiting: the next start installs it | Seen |
+| A second launch while an update waits does not touch the running copy | Seen |
+| No connection: a line in Settings, nothing else | Seen |
+| Uninstall removes the app and autostart, keeps settings | Seen |
+| GitHub as the update server, and the release workflow | **NOT RUN**: needs the one-time setup in `docs/RELEASE-windows.md` |
+
+On Windows, NOT RUN:
+
+| # | Do | Expect | Result |
+|---|---|---|---|
+| U-1 | Quit the old zip version, run the Setup file | A MONBOT icon on the desktop, the robot appears | NOT RUN |
+| U-2 | Settings, scroll to Шинэчлэлт | The version number and the button | NOT RUN |
+| U-3 | After a newer version is published, press the button | It downloads, then restarts into the new version | NOT RUN |
+| U-4 | Windows Settings → Apps → MONBOT → Uninstall | The app is gone and does not start with Windows | NOT RUN |
+
 ## Environment record: NOT RUN
 
 Fill in on the Windows PC (PowerShell):

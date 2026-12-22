@@ -121,7 +121,8 @@ public class SettingsFileTests
         var unchanged = typeof(AppSettings).GetProperties()
             .Where(p => p.CanWrite && Equals(p.GetValue(s), p.GetValue(defaults))).Select(p => p.Name);
         // Windows-only keys, and the voice keys that macOS has not pushed yet.
-        Assert.Equal([nameof(AppSettings.ComputerControl), nameof(AppSettings.ComputerModel), nameof(AppSettings.SchemaVersion), nameof(AppSettings.SmartDodge),
+        Assert.Equal([nameof(AppSettings.AutoUpdate), nameof(AppSettings.ComputerControl), nameof(AppSettings.ComputerModel),
+            nameof(AppSettings.LastUpdateCheck), nameof(AppSettings.SchemaVersion), nameof(AppSettings.SmartDodge),
             nameof(AppSettings.VoiceHotkey), nameof(AppSettings.VoiceModel), nameof(AppSettings.VoiceName)], unchanged.Order());
     }
 
