@@ -1,12 +1,12 @@
 # Windows decisions
 
-Status: the owner gave the go-ahead for W1 after a summary of W-2 to W-6. **W-1 is still open**; the code uses the recommendation until it is answered. W-6 can change until the first public release.
+Status: the owner gave the go-ahead for W1 after a summary of W-2 to W-6, and chose **SmartDodge** for W-1 on 2026-12-22. W-6 can change until the first public release.
 
 ## A. Decisions for the owner
 
 | ID | Question | Recommendation | Why | Reversible |
 |---|---|---|---|---|
-| W-1 | Island default | **SmartDodge** | Windows has no notch or menu bar. An always-visible Island covers the title bar and browser tabs of every maximized window | Yes, a setting |
+| W-1 | Island default | **SmartDodge** (chosen by the owner) | Windows has no notch or menu bar. An always-visible Island covers the title bar and browser tabs of every maximized window | Yes, a setting |
 | W-2 | Bottom dock default | **OFF** | The Windows taskbar already owns the bottom edge; two bars collide (§7.7) | Yes, a setting |
 | W-3 | Wallpaper | **Parking Lot** until it appears in the pushed macOS code | It is not in the spec ref, and the desktop window layout differs between Windows builds | Yes |
 | W-4 | Names | Installer and Start menu: **MONBOT**. In-app strings follow macOS (English) | One set of strings. Note: this replaces v0.1's mostly Mongolian strings | Yes |
@@ -25,7 +25,7 @@ Status: the owner gave the go-ahead for W1 after a summary of W-2 to W-6. **W-1 
 
 **W-10 D1 and D2 early.** Both are small and both break an advertised feature. Recommendation: fix them first in W1, with a regression test for D2 once the alert queue is in Core.
 
-**W-11 Visibility setting.** `SmartDodge` (default on) is a new Windows-only key next to the macOS key `AutoHide`; AutoHide wins when both are on, both off means always visible. No migration is needed. Nothing reads it until W2.
+**W-11 Visibility setting.** `SmartDodge` (default on) is a new Windows-only key next to the macOS key `AutoHide`; AutoHide wins when both are on, both off means always visible. No migration is needed.
 
 **W-12 SmartDodge timing.** Tucks at once when a window takes the place, reveals after the cursor rests 150 ms at the top edge, tucks again after 2.5 s. The rest time is a guess borrowed from the dock design: without it, reaching for a browser tab would reveal the Island. Tune it on a real PC in W2.
 
@@ -34,6 +34,14 @@ Status: the owner gave the go-ahead for W1 after a summary of W-2 to W-6. **W-1 
 **W-14 Hotkey keys.** Accepted: letters, digits, F1 to F12, Space, Enter, Tab, Esc, as on macOS. v0.1 also took other WPF key names; such a saved hotkey falls back to the default.
 
 **W-15 Clipboard marks.** `CanIncludeInClipboardHistory` and `CanUploadToCloudClipboard` hold a yes/no value. The value is not read; their presence alone suppresses the ✓.
+
+**W-16 Wine as the cloud check.** The real exe is started under Wine 9 in the Linux container to catch crashes and layout faults early. It proves neither Windows behavior nor performance: Wine draws in software, has no media sessions, and used stand-in fonts and icons.
+
+**W-17 Own drag.** `DragMove` is replaced by mouse capture plus `SetWindowPos`, so the Island uses one physical-pixel path for placing and dragging.
+
+**W-18 Second launch.** A second start signals the first one through a named event, which opens the Control Center, and then exits.
+
+**W-19 Simulations.** The tray's Simulate submenu exists only in Debug builds, as on macOS. The test zip is a Release build and does not have it.
 
 ## C. Designs for the Windows-only problems (handoff §7)
 

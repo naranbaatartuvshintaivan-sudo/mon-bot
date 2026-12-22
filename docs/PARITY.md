@@ -6,6 +6,7 @@ Single status board for the Windows port. The macOS code is the spec and is neve
 - **The spec is incomplete.** The project's voice-merge planning note (2026-11-24, not in this repo) cites a local `main` @ `36c4e5e` (M7 Ask AI) that was never pushed. Everything marked **NO SPEC** below is described only in `docs/HANDOFF-windows.md`; its numbers cannot be verified until the newer macOS commits are pushed. Update this ref and re-audit those rows then.
 - **macOS tests at this ref:** 114 (`@Test`, static count; not run, no Swift toolchain here). The handoff mentions 269.
 - **W1 state:** the logic of section 1 is in `DeskBot.Core` with tests (see section 4). The Island, face and services still run v0.1 code except where section 5 says fixed; W2 and W3 connect them. The v0.1 and C# columns below describe the app as audited in W0.
+- **W2 state:** the face and the Island now run on the Core logic: F1.1 to F1.8, F2.1 to F2.7, F11, F16.3 to F16.6 of section 1. The app was started and driven under Wine 9 on Linux; what was seen there is listed in `docs/QA-windows.md`. **Real Windows is still untested**, and gaze, springs, bored and voice modes are not built (NO SPEC, see section 2 and W-7).
 - **Windows v0.1:** builds with 0 warnings, 23/23 Core tests pass. This was cross-compiled on Linux. **It has never run on real Windows**, so ✅ below means "implemented in code and matches the spec on reading", not "works".
 
 Status: ✅ in code and matches · 🟡 partial or differs · ❌ missing · ⛔ not applicable.
@@ -154,7 +155,7 @@ All Ask, voice and dock constants in handoff §14 are **NO SPEC** at this ref.
 
 Two tests are ported in part: carbon masks and symbols in `parsesCommonForms`, and poll intervals in `pollingAndExpression`, exist only on macOS.
 
-The C# suite has 222 test cases (a theory counts once per data row). `ParityTests` read the Swift files and compare constants, priorities, enum names, every face and the settings defaults and ranges, so a change on macOS fails the Windows tests.
+The C# suite has 251 test cases (a theory counts once per data row). `ParityTests` read the Swift files and compare constants, priorities, enum names, every face and the settings defaults and ranges, so a change on macOS fails the Windows tests.
 
 ## 5. v0.1 defects found by reading the code
 
@@ -165,14 +166,20 @@ None is a proven startup crash, so W0 fixed none of them.
 | D1 | The hotkey registers, but nothing subscribes to `Pressed`, so it does nothing | `GlobalHotkey.cs:15` | **Fixed in W1**, not yet seen on Windows |
 | D2 | If the user clicks the face during an alert and resolves the reminder in the panel, `_currentAlert` is never cleared and **no later reminder alert shows until restart** | `IslandWindow.xaml.cs:420,617,638` | **Fixed in W1** (`AlertQueue`, regression test), not yet seen on Windows |
 | D3 | Hotkey parser: digits map to the wrong key, bare F-keys are refused, Shift+letter is accepted, a startup registration failure is not shown | `GlobalHotkey.cs:34-54` | **Fixed in W1**; a startup failure is only logged. The AltGr check needs the layout lookup in W3 |
-| D4 | A global low-level mouse hook is installed by default; handoff §5.2 and §7.8 forbid it | `GlobalMouseHook.cs` | W2 |
-| D5 | The face renders on every frame while visible; idle CPU is unmeasured | `RobotFace.cs` | W2 |
+| D4 | A global low-level mouse hook is installed by default; handoff §5.2 and §7.8 forbid it | `GlobalMouseHook.cs` | **Fixed in W2** (file deleted; `GetAsyncKeyState` on the cursor tick) |
+| D5 | The face renders on every frame while visible; idle CPU is unmeasured | `RobotFace.cs` | **Fixed in W2** (`FramePacer`, `FaceVisualKey`); the 2 % budget is still to be measured on Windows |
 | D6 | `JsonFileStore` does not catch IO errors (possible startup failure if the file is locked); one bad enum resets all settings | `JsonFileStore.cs` | **Fixed in W1** |
-| D7 | Topmost is re-asserted every 5 s, which fights other topmost windows | `IslandWindow.xaml.cs:499-503` | W2 |
-| D8 | No handling of display change, sleep, lock or resume | `IslandWindow.xaml.cs` | W2, W3 |
+| D7 | Topmost is re-asserted every 5 s, which fights other topmost windows | `IslandWindow.xaml.cs:499-503` | **Fixed in W2** (only after a foreground change) |
+| D8 | No handling of display change, sleep, lock or resume | `IslandWindow.xaml.cs` | **Code in W2**, not run: Wine cannot simulate it |
 | D9 | Changing the monitor in Settings resets only the horizontal offset | `SettingsPanel.cs` | W3 |
-| D11 | Placing the window throws when the panel is wider than the monitor (large panel setting on a small, scaled display). `IslandPlacement` in Core handles it | `IslandWindow.xaml.cs` (`PlaceWindow`) | W2 |
+| D11 | Placing the window throws when the panel is wider than the monitor (large panel setting on a small, scaled display). `IslandPlacement` in Core handles it | `IslandWindow.xaml.cs` (`PlaceWindow`) | **Fixed in W2**, seen under Wine |
 | D10 | No application icon in the exe | `DeskBot.App.csproj` | W8 |
+| D12 | Icon buttons drew empty boxes: the app-wide `TextBlock` style replaced the icon font inside every button | `Styles.xaml` | **Fixed in W2**, seen under Wine |
+| D13 | An exception in a tray menu handler bypassed the WPF handler and could end the app | `App.xaml.cs` | **Fixed in W2**, seen under Wine (error face) |
+| D14 | Hover text was cut at the left edge; scroll bars and the display list were white | `IslandWindow.xaml`, `Styles.xaml` | **Fixed in W2**, seen under Wine |
+| D15 | Windows limits a window to about the screen size, so a wide panel was shifted off the edge | `IslandWindow.xaml.cs` (`WM_GETMINMAXINFO`) | **Fixed in W2**, seen under Wine |
+
+D12 to D15 were found by running the app. They sit in WPF code that the Core test project cannot load, so they have no automated regression test; the W2 checklist in `docs/QA-windows.md` covers them.
 
 ## 6. Documentation versus code
 

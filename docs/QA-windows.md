@@ -26,6 +26,51 @@ A row passes only when someone saw it happen on a real Windows PC. Results: PASS
 
 W1 changes nothing visible except two fixes: S9 and S17 below.
 
+## W2 checks done without Windows
+
+Build checks:
+
+| Check | Result |
+|---|---|
+| Release build and win-x64 single-file publish | PASS, 0 warnings |
+| `dotnet test tests/DeskBot.Core.Tests -c Release` | PASS, 251/251 |
+| Key patterns in the published exe | None |
+
+Seen in the real exe under **Wine 9 on Linux, not Windows** (stand-in fonts and icons, one virtual display):
+
+| Check | Result |
+|---|---|
+| Collapsed, hover, expanded, all tabs opened except Music | Seen |
+| SmartDodge tucks under a maximized or overlapping window, returns at the top edge | Seen |
+| Hides for a borderless window that fills the screen, then returns | Seen |
+| Ctrl+Alt+Space, Esc, drag and snap, tray menu, reminder alert and Done | Seen |
+| Second launch opens the Control Center; one process remains | Seen |
+| Panel of 1000 on a 640-wide desktop (1280x800 at 200 %) | Seen, after fixing D15 |
+| Focus goes back to the previous window | `GetForegroundWindow` only; typing did not follow, possibly a Wine limit. **Check W2-5** |
+| `--export-face-sheet` | Exit code 0, 3 sheets reviewed |
+| CPU, software rendering, 3200x1800 | Idle 8.6 % of one core over 60 s (W1 build: 35.0 %), about 10 % while the cursor moves, about 0.4 % while hidden, working set 404 MB. **Not a Windows result; the 2 % budget is unproven** |
+
+Not possible there, so untested: several monitors, mixed scaling, display change, sleep and lock, energy saver, media sessions, real fullscreen games.
+
+## W2 checklist on Windows: NOT RUN
+
+Run the smoke test below first, with the W2 build. S13 now expects the Island to tuck away.
+
+| # | Do | Expect | Result |
+|---|---|---|---|
+| W2-1 | Look at the pill and every tab | Icons are drawn, no empty boxes; text is not cut | NOT RUN |
+| W2-2 | Maximize a browser, then use its tabs and window buttons | The Island tucks to a thin strip and never blocks a click | NOT RUN |
+| W2-3 | Rest the cursor at the top center edge for a moment | The Island returns, then tucks again about 2.5 s after the cursor leaves | NOT RUN |
+| W2-4 | Play a fullscreen video, then leave it | The Island hides, then returns | NOT RUN |
+| W2-5 | Type in Notepad, press Ctrl+Alt+Space, then Esc, and keep typing | The letters go to Notepad | NOT RUN |
+| W2-6 | Start `DeskBot.exe` again | The Control Center opens; Task Manager shows one DeskBot | NOT RUN |
+| W2-7 | Change the scaling (100 %, 150 %) while it runs | Sharp, centered, right size | NOT RUN |
+| W2-8 | With a second monitor: move the Island to it, unplug it | The Island comes back on the main display | NOT RUN |
+| W2-9 | Lock and unlock, then sleep and wake | The Island is in place and the eyes move | NOT RUN |
+| W2-10 | Turn off Windows animation effects | Transitions are immediate or shorter | NOT RUN |
+| W2-11 | From the repository folder, mouse still: `powershell -ExecutionPolicy Bypass -File .\tools\measure-cpu.ps1` | Below 2 % of one core | NOT RUN |
+| W2-12 | The same while moving the mouse for 60 s | Record the value | NOT RUN |
+
 ## Environment record: NOT RUN
 
 Fill in on the Windows PC (PowerShell):
@@ -44,7 +89,7 @@ claude --version
 | Laptop or desktop (battery) | |
 | Smart App Control state | |
 
-## Smoke test, W1 build (about 10 minutes): NOT RUN
+## Smoke test, W2 build (about 10 minutes): NOT RUN
 
 Start `DeskBot.exe`. If SmartScreen appears: **More info → Run anyway**. If Windows says Smart App Control blocked the app and offers no "Run anyway", stop and record it; do not turn the protection off for this test.
 
@@ -62,7 +107,7 @@ Start `DeskBot.exe`. If SmartScreen appears: **More info → Run anyway**. If Wi
 | S10 | Play a song in Spotify, then a YouTube video in a browser | Music face; the title appears on hover; play/pause works | NOT RUN |
 | S11 | Add a reminder 1 minute ahead and wait | An alert bar with Snooze and Done. Press **Done** on the bar | NOT RUN |
 | S12 | Play a video in fullscreen, then leave it | The Island hides, then returns | NOT RUN |
-| S13 | Maximize a browser | Note how much of the tabs the Island covers (input for decision W-1) | NOT RUN |
+| S13 | Maximize a browser | The Island tucks away and the tabs stay usable | NOT RUN |
 | S14 | Task Manager → Windows Explorer → Restart | The tray icon comes back | NOT RUN |
 | S15 | Leave it idle for 60 s, read DeskBot's CPU in Task Manager | Record the value. Task Manager shows a share of all cores, so the 2 %-of-one-core budget is not directly comparable | NOT RUN |
 | S17 | Add two reminders, 1 and 3 minutes ahead. At the first alert click the robot and finish the reminder in the panel | The second alert still appears | NOT RUN |

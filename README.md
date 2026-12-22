@@ -16,7 +16,7 @@
 # .NET 10 SDK шаардлагатай
 dotnet build -c Release
 dotnet run --project src/DeskBot.App
-dotnet test                                   # 222 unit test
+dotnet test                                   # 251 unit test
 
 # Release exe (Windows x64, self-contained, нэг файл)
 dotnet publish src/DeskBot.App -c Release -r win-x64 --self-contained true `
@@ -89,7 +89,7 @@ Priority: `Error > Reminder > NewMessage > Preview > UserClick > Battery > Activ
 
 - Бүх өгөгдөл local: `%AppData%\DeskBot\settings.json`, `reminders.json`. Log: `%LocalAppData%\DeskBot\logs`.
 - Keyboard input **уншихгүй** (hotkey нь `RegisterHotKey` — зөвхөн тэр хослолыг Windows мэдэгдэнэ).
-- Mouse hook нь зөвхөн click-ийн **байрлалыг** robot тийш харахад ашиглана; тусдаа thread дээр ажиллаж, Windows-ийн mouse-ийг хэзээ ч блоклохгүй. Settings → "Хаана ч click хийхэд тийш харах"-аар унтраана.
+- Mouse hook **байхгүй**. Click-ийн тийш харахын тулд cursor-ын байрлал, товчны төлөвийг л үе үе шалгана. Settings → "Хаана ч click хийхэд тийш харах"-аар унтраана.
 - Дэлгэц бичихгүй, сервер рүү юу ч илгээхгүй. Driver суулгахгүй, admin эрх шаардахгүй.
 
 ## Архитектур
@@ -102,7 +102,7 @@ src/
     Reminders/ReminderBook.cs   # Цэвэр логик
     Storage/JsonFileStore.cs    # Atomic save, corruption fallback
   DeskBot.App/                  # WPF, .NET 10, net10.0-windows10.0.19041
-    Infrastructure/Windows/     # P/Invoke, Monitors, MouseHook, Hotkey, Fullscreen, Startup
+    Infrastructure/Windows/     # P/Invoke, Monitors, ForegroundProbe, Hotkey, SingleInstance, Startup
     Services/                   # Media(GSMTC), SystemMonitor, Reminder, Settings, CompanionBrain, Tray
     UI/Controls/RobotFace.cs    # RobotFaceEngine — control center-оос бүрэн тусдаа
     UI/Windows/IslandWindow     # Dynamic Island
