@@ -21,7 +21,7 @@ namespace DeskBot.App.Features.Face;
 public sealed class FacePanel : UserControl, IFeaturePanel
 {
     private static readonly Expression[] Moods = { Expression.Idle, Expression.Happy, Expression.Excited, Expression.Sad, Expression.Confused, Expression.Sleepy };
-    private static readonly Expression[] Previews = { Expression.Surprised, Expression.Angry, Expression.Processing, Expression.Listening, Expression.Error, Expression.NewMessage, Expression.Reminder, Expression.LowBattery, Expression.Music };
+    private static readonly Expression[] Previews = { Expression.Surprised, Expression.Angry, Expression.Processing, Expression.Listening, Expression.Error, Expression.NewMessage, Expression.Reminder, Expression.LowBattery, Expression.Music, Expression.Copied };
 
     private readonly AppServices _svc;
     private AppSettings S => _svc.Settings;
@@ -164,7 +164,7 @@ public sealed class FacePanel : UserControl, IFeaturePanel
         FaceTheme.Glitch => new LinearGradientBrush(Color.FromRgb(0x7C, 0xF7, 0xFF), Color.FromRgb(0xFF, 0x3D, 0xF5), 0),
         FaceTheme.Cyberpunk => new SolidColorBrush(Color.FromRgb(0xFF, 0x2E, 0x88)),
         FaceTheme.Minimal => new SolidColorBrush(Color.FromRgb(0xF2, 0xF5, 0xF7)),
-        FaceTheme.Custom => new SolidColorBrush(RobotFace.ParseHex(S.CustomColor)),
+        FaceTheme.Custom => new SolidColorBrush(FaceRenderer.ToColor(Rgba.ParseHex(S.CustomColor))),
         _ => new SolidColorBrush(Color.FromRgb(0x33, 0xE1, 0xFF)),
     };
 

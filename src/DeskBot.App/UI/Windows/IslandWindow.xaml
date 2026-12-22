@@ -59,13 +59,18 @@
 
                     <Grid Grid.Column="2" Margin="8,0,10,0">
                         <!-- Hover: now playing mini -->
-                        <StackPanel x:Name="RightInfo" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False">
+                        <Grid x:Name="RightInfo" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
                             <Border x:Name="MiniArtBorder" Width="20" Height="20" CornerRadius="5" Margin="0,0,7,0" Background="#1AFFFFFF" ClipToBounds="True">
                                 <Image x:Name="MiniArt" Stretch="UniformToFill" />
                             </Border>
-                            <TextBlock x:Name="MiniTitle" MaxWidth="96" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="11.5" />
-                            <Button x:Name="MiniPlay" Style="{StaticResource IconButton}" Width="26" Height="26" FontSize="12" Content="&#xE768;" Click="MiniPlay_Click" />
-                        </StackPanel>
+                            <TextBlock x:Name="MiniTitle" Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="11.5" />
+                            <Button x:Name="MiniPlay" Grid.Column="2" Style="{StaticResource IconButton}" Width="26" Height="26" FontSize="12" Content="&#xE768;" Click="MiniPlay_Click" />
+                        </Grid>
                         <!-- Expanded: actions -->
                         <StackPanel x:Name="ExpandedActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
                             <Button x:Name="PinButton" Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="12" Content="&#xE718;" ToolTip="Pin (нээлттэй үлдээх)" Click="PinButton_Click" />

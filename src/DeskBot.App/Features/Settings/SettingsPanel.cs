@@ -72,16 +72,17 @@ public sealed class SettingsPanel : UserControl, IFeaturePanel
         var right = Ui.Stack(
             Ui.Section("Behavior"),
             Ui.Toggle("Pinned — panel нээлттэй үлдэнэ", S, nameof(AppSettings.Pinned)),
-            Ui.Toggle("Auto-hide — ашиглахгүй үед дээш нуугдана", S, nameof(AppSettings.AutoHide)),
+            Ui.Toggle("Auto-hide — үргэлж дээш нуугдана", S, nameof(AppSettings.AutoHide)),
+            Ui.Toggle("SmartDodge — цонх халхлахгүй", S, nameof(AppSettings.SmartDodge)),
             Ui.Toggle("Байрлал түгжих", S, nameof(AppSettings.LockPosition)),
             Ui.Toggle("Game mode — fullscreen үед нуугдана", S, nameof(AppSettings.GameModeAutoHide)),
-            Ui.Toggle("Performance mode (glow, effect бууруулна)", S, nameof(AppSettings.PerformanceMode)),
+            Ui.Toggle("Performance mode — effect багатай", S, nameof(AppSettings.PerformanceMode)),
             Ui.Toggle("Windows-той хамт асах", S, nameof(AppSettings.StartWithWindows)),
             Ui.Section("Global shortcut"),
             Ui.Row(_hotkey, new FrameworkElement { Width = 8 }, Ui.Button("Хэрэглэх", ApplyHotkey)),
             _hotkeyStatus,
             Ui.Section("Өгөгдөл ба privacy"),
-            Ui.Caption("Бүх тохиргоо, reminder таны компьютер дээр л хадгалагдана. Keyboard уншихгүй, дэлгэц бичихгүй, юу ч сервер рүү илгээхгүй. Mouse hook нь зөвхөн click-ийн байрлалыг нүдний animation-д ашиглана."),
+            Ui.Caption("Бүх тохиргоо, reminder таны компьютер дээр л хадгалагдана. Keyboard уншихгүй, дэлгэц бичихгүй, юу ч сервер рүү илгээхгүй. Mouse-ийн байрлалыг зөвхөн нүдний animation-д ашиглана."),
             Ui.Row(
                 Ui.Button("Data folder", () => OpenFolder(AppPaths.DataDir)),
                 Ui.Button("Logs", () => OpenFolder(AppPaths.LogDir))),
@@ -96,9 +97,9 @@ public sealed class SettingsPanel : UserControl, IFeaturePanel
 
     public void OnShown()
     {
-        var items = Monitors.All().Select(m => new ComboBoxItem { Content = m.DisplayLabel, Tag = m.DeviceName }).ToList();
+        var items = Monitors.All().Select(m => new ComboBoxItem { Content = m.DisplayLabel, Tag = m.Id }).ToList();
         _monitors.ItemsSource = items;
-        var current = Monitors.Resolve(S.MonitorDeviceName).DeviceName;
+        var current = Monitors.Resolve(S.MonitorDeviceName)?.Id;
         _monitors.SelectedItem = items.FirstOrDefault(i => (string)i.Tag == current);
         _hotkeyStatus.Text = "";
     }

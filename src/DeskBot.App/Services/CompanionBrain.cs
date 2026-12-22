@@ -64,6 +64,12 @@ public sealed class CompanionBrain : IDisposable
 
     public void ReportError() => _reactions.Error(Now);
 
+#if DEBUG
+    // Tray simulations. The next real sample (3 s for idle, 30 s for the battery) undoes them.
+    public void SimulateIdle() => _reactions.Idle(TimeSpan.FromMinutes(10), true, Now);
+    public void SimulateLowBattery() => _reactions.Battery(new BatteryState(true, 10, false), Now);
+#endif
+
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppSettings.BaseMood))

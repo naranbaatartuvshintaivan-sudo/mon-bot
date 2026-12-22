@@ -47,7 +47,8 @@ public sealed class ReminderService : IDisposable
     public void Complete(Guid id) { Book.Complete(id); Save(); }
     public void Remove(Guid id) { Book.Remove(id); Save(); }
 
-    private void Check()
+    /// <summary>Also called after sleep, when the timer may be late.</summary>
+    public void Check()
     {
         var now = DateTimeOffset.Now;
         IReadOnlyList<Reminder> due = Book.CollectDue(now);

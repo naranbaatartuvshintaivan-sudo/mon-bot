@@ -22,6 +22,8 @@ public sealed class SystemMonitorService : IDisposable
     public int BatteryPercent { get; private set; } = -1;
     public bool OnAcPower { get; private set; } = true;
 
+    public bool EnergySaver { get; private set; }
+
     public event Action? Updated;
 
     public SystemMonitorService()
@@ -70,6 +72,7 @@ public sealed class SystemMonitorService : IDisposable
             HasBattery = ps.BatteryFlag != 128 && ps.BatteryFlag != 255 && ps.BatteryLifePercent != 255;
             BatteryPercent = HasBattery ? ps.BatteryLifePercent : -1;
             OnAcPower = ps.ACLineStatus != 0;
+            EnergySaver = ps.SystemStatusFlag == 1;
         }
 
         Updated?.Invoke();

@@ -1,11 +1,11 @@
 using System;
 using System.ComponentModel;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using DeskBot.App.Infrastructure;
 using DeskBot.App.Infrastructure.Windows;
 using DeskBot.App.Services;
+using DeskBot.App.UI.Controls;
 using DeskBot.App.UI.Windows;
 using DeskBot.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,28 +14,32 @@ namespace DeskBot.App;
 
 public partial class App : Application
 {
-    private Mutex? _mutex;
+    private SingleInstance? _instance;
     private ServiceProvider? _services;
     private bool _exiting;
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        // Давхар process ажиллуулахгүй
-        _mutex = new Mutex(true, @"Local\DeskBot.SingleInstance", out var created);
-        if (!created)
+        if (e.Args is ["--export-face-sheet", var folder])
         {
-            _mutex.Dispose();
-            _mutex = null;
+            Shutdown(ExportFaceSheet(folder));
+            return;
+        }
+
+        _instance = SingleInstance.Acquire();
+        if (_instance is null)
+        {
             Shutdown();
             return;
         }
 
         DispatcherUnhandledException += (_, a) =>
         {
-            CrashLog.Write("UI exception", a.Exception);
-            a.Handled = true; // Desktop companion нэг алдаанаас болж унтрахгүй
-            _services?.GetService<CompanionBrain>()?.ReportError();
+            OnUiException(a.Exception);
+            a.Handled = true;
         };
+        // The tray menu is WinForms: without this, its errors open a modal dialog instead of reaching the log.
+        System.Windows.Forms.Application.ThreadException += (_, a) => OnUiException(a.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, a) => CrashLog.Write("Fatal exception", a.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, a) => { CrashLog.Write("Task exception", a.Exception); a.SetObserved(); };
 
@@ -64,6 +68,7 @@ public partial class App : Application
 
         island.Show();
         tray.Show();
+        _instance.Listen(() => Dispatcher.BeginInvoke(island.OpenControlCenter));
 
         _services.GetRequiredService<SystemMonitorService>().Start();
         _services.GetRequiredService<ReminderService>().Start();
@@ -73,10 +78,31 @@ public partial class App : Application
         CrashLog.Write("DeskBot started");
     }
 
+    /// <summary>One failed action must not take the companion down.</summary>
+    private void OnUiException(Exception ex)
+    {
+        CrashLog.Write("UI exception", ex);
+        _services?.GetService<CompanionBrain>()?.ReportError();
+    }
+
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppSettings.StartWithWindows) && sender is AppSettings s)
             StartupRegistration.Apply(s.StartWithWindows);
+    }
+
+    private static int ExportFaceSheet(string folder)
+    {
+        try
+        {
+            FaceSheetExporter.Export(folder);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("Face sheet export failed", ex);
+            return 1;
+        }
     }
 
     private void ExitApp()
@@ -86,7 +112,7 @@ public partial class App : Application
         try
         {
             _services?.GetService<SettingsService>()?.Flush();
-            _services?.GetService<IslandWindow>()?.Close(); // hook, hotkey, timer-уудыг чөлөөлнө
+            _services?.GetService<IslandWindow>()?.Close(); // releases the hotkey and timers
         }
         catch (Exception ex) { CrashLog.Write("Exit алдаа", ex); }
         Shutdown();
@@ -96,11 +122,7 @@ public partial class App : Application
     {
         try { _services?.Dispose(); } // Tray icon, media, timer-уудыг dispose
         catch (Exception ex) { CrashLog.Write("Dispose алдаа", ex); }
-        if (_mutex is not null)
-        {
-            _mutex.ReleaseMutex();
-            _mutex.Dispose();
-        }
+        _instance?.Dispose();
         base.OnExit(e);
     }
 }

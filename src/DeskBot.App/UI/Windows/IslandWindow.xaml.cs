@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,47 +11,57 @@ using DeskBot.App.Features.ControlCenter;
 using DeskBot.App.Infrastructure;
 using DeskBot.App.Infrastructure.Windows;
 using DeskBot.App.Services;
+using DeskBot.Core.Geometry;
+using DeskBot.Core.Input;
+using DeskBot.Core.Island;
 using DeskBot.Core.Reminders;
 using DeskBot.Core.Settings;
+using Microsoft.Win32;
 using static DeskBot.App.Infrastructure.Windows.NativeMethods;
 
 namespace DeskBot.App.UI.Windows;
 
 /// <summary>
-/// Dynamic Island — дэлгэцийн дээд төвд байрлах transparent, borderless, topmost цонх.
-/// Collapsed → (hover) → Hover → (click) → Expanded. Reminder ирэхэд Alert.
-/// Island-ээс гадуурх тунгалаг хэсэг click-through (layered window alpha = 0).
+/// The Dynamic Island: a transparent, borderless, topmost window at the top center of a monitor.
+/// The decisions live in Core (IslandModeMachine, IslandPlacement, IslandVisibilityPolicy);
+/// this class feeds them the cursor and the foreground window from one timer and applies the results.
+/// Everything outside the pill is fully transparent, so clicks there reach the window below.
 /// </summary>
 public partial class IslandWindow : Window
 {
-    private enum Mode { Collapsed, Hover, Alert, Expanded }
-
-    private const double PadX = 28;     // glow + BackEase overshoot-д зай
-    private const double PadBottom = 30;
+    /// <summary>Room for the glow and the easing overshoot.</summary>
+    private static readonly IslandPadding Pad = new(Side: 28, Bottom: 30);
+    private const double DragThreshold = 6;
+    private static readonly TimeSpan GameCheckInterval = TimeSpan.FromSeconds(1.5);
+    private static readonly TimeSpan HiddenTick = TimeSpan.FromMilliseconds(400);
 
     private readonly AppServices _svc;
     private AppSettings S => _svc.Settings;
 
-    private readonly DispatcherTimer _cursorTimer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(33) };
-    private readonly DispatcherTimer _hoverTimer = new();
-    private readonly DispatcherTimer _collapseTimer = new();
-    private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly GlobalMouseHook _hook = new();
+    private readonly DispatcherTimer _tick = new(DispatcherPriority.Input) { Interval = IslandTick.Fast };
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly IslandModeMachine _machine = new();
+    private readonly IslandVisibilityPolicy _visibility = new();
+    private readonly ClickWatcher _leftClick = new(), _rightClick = new();
     private readonly GlobalHotkey _hotkey = new();
     private readonly AlertQueue _alerts;
 
     private IntPtr _hwnd;
-    private Mode _mode = Mode.Collapsed;
     private MonitorInfo? _monitor;
+    /// <summary>Where the pill is, or will be when the running animation ends. Physical pixels.</summary>
+    private IslandPlacementResult _target;
+    private IslandMode _appliedMode = IslandMode.Collapsed;
     private ControlCenterView? _center;
     private int _animVersion;
     private Guid? _shownAlert;
 
     private bool _pressed, _dragging;
     private POINT _pressPoint;
+    private RECT _pressWindow;
     private POINT _lastCursor = new(int.MinValue, int.MinValue);
-    private DateTime _lastNear = DateTime.Now, _lastGameCheck = DateTime.MinValue, _lastTopmost = DateTime.MinValue;
-    private bool _hiddenUp, _fullscreenHidden, _userHidden;
+    private DateTimeOffset _lastGameCheck = DateTimeOffset.MinValue;
+    private IntPtr _lastForeground, _lastOtherApp, _returnFocus;
+    private bool _tucked, _fullscreenHidden, _userHidden, _suspended;
 
     public event Action? ExitRequested;
 
@@ -70,10 +79,11 @@ public partial class IslandWindow : Window
             _center?.OnExpression(e);
         };
         _svc.Media.Changed += UpdateMini;
+        _svc.System.Updated += () => Face.PowerSaving = _svc.System.EnergySaver;
         _svc.Reminders.Fired += r =>
         {
             _alerts.Enqueue(r.Id);
-            if (_mode != Mode.Alert) _shownAlert = null; // bring back an alert the user opened but did not answer
+            if (_machine.Mode != IslandMode.Alert) _shownAlert = null; // bring back an alert the user opened but did not answer
             SyncAlert();
         };
         _svc.Reminders.ListChanged += () =>
@@ -83,70 +93,70 @@ public partial class IslandWindow : Window
         };
         S.PropertyChanged += OnSettingsChanged;
 
-        _cursorTimer.Tick += (_, _) => OnCursorTick();
-        _hoverTimer.Tick += (_, _) => { _hoverTimer.Stop(); if (_mode == Mode.Collapsed && IsCursorOverIsland()) SetMode(Mode.Hover); };
-        _collapseTimer.Tick += (_, _) => OnCollapseTimer();
-        _clockTimer.Tick += (_, _) => UpdateClock();
+        _tick.Tick += (_, _) => OnTick();
+        _clock.Tick += (_, _) => UpdateClock();
 
-        Island.MouseEnter += (_, _) => OnIslandEnter();
-        Island.MouseLeave += (_, _) => OnIslandLeave();
         Header.MouseLeftButtonDown += Header_MouseLeftButtonDown;
         Header.MouseMove += Header_MouseMove;
         Header.MouseLeftButtonUp += Header_MouseLeftButtonUp;
+        Header.LostMouseCapture += Header_LostMouseCapture;
         Header.MouseRightButtonUp += (_, e) => { BuildContextMenu().IsOpen = true; e.Handled = true; };
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _mode == Mode.Expanded) { SetMode(Mode.Collapsed); e.Handled = true; } };
-        Deactivated += (_, _) => { if (_mode == Mode.Expanded && !S.Pinned) SetMode(Mode.Collapsed); };
-        DpiChanged += (_, _) => Dispatcher.BeginInvoke(() => PlaceWindow(Island.ActualWidth, Island.ActualHeight), DispatcherPriority.Background);
-
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _machine.Escape() is not null) { Apply(); e.Handled = true; } };
+        Deactivated += (_, _) => { if (_machine.OutsideClick(S.Pinned) is not null) Apply(); };
+        DpiChanged += (_, _) => RelayoutSoon();
         _hotkey.Pressed += ToggleControlCenter;
-        _hook.MouseDown += (x, y) => Dispatcher.BeginInvoke(() => OnGlobalMouseDown(x, y));
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
-        // Alt+Tab-д харагдахгүй, focus хулгайлахгүй
-        AddExStyle(_hwnd, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+        AddExStyle(_hwnd, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE); // not in Alt+Tab, never takes the focus by itself
+        HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.SessionSwitch += OnSessionSwitch;
 
-        _monitor = Monitors.Resolve(S.MonitorDeviceName);
         ApplyAppearance();
-        SetMode(Mode.Collapsed, instant: true);
+        Apply(instant: true);
         if (ApplyHotkey() is { } hotkeyError) CrashLog.Write(hotkeyError);
-        if (S.ReactToGlobalClicks) _hook.Start();
-
-        UpdateClock();
         UpdateMini();
-        UpdateIndicators();
-        _cursorTimer.Start();
-        _clockTimer.Start();
+        _tick.Start();
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        _cursorTimer.Stop();
-        _clockTimer.Stop();
-        _hoverTimer.Stop();
-        _collapseTimer.Stop();
-        _hook.Dispose();
+        _tick.Stop();
+        _clock.Stop();
         _hotkey.Dispose();
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged; // static events would keep the window alive
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
         S.PropertyChanged -= OnSettingsChanged;
         base.OnClosed(e);
     }
 
-    // ═════════════════════ Public API (tray / panels) ═════════════════════
+    // ═════════════════════ Public API (tray, panels, second launch) ═════════════════════
+
+    public bool IsHiddenByUser => _userHidden;
+    public bool IsExpanded => _machine.Mode == IslandMode.Expanded;
 
     public void ToggleControlCenter()
     {
-        if (_fullscreenHidden || _userHidden) { ShowIsland(); }
-        SetMode(_mode == Mode.Expanded ? Mode.Collapsed : Mode.Expanded);
+        ShowIsland();
+        _machine.Set(IsExpanded ? IslandMode.Collapsed : IslandMode.Expanded);
+        Apply();
     }
 
     public void OpenTab(string tab)
     {
-        ShowIsland();
-        SetMode(Mode.Expanded);
+        OpenControlCenter();
         _center?.Select(tab);
+    }
+
+    public void OpenControlCenter()
+    {
+        ShowIsland();
+        _machine.Set(IslandMode.Expanded);
+        Apply();
     }
 
     public void ResetPosition()
@@ -156,16 +166,22 @@ public partial class IslandWindow : Window
         S.MonitorDeviceName = "";
     }
 
-    public bool IsHiddenByUser => _userHidden;
+    /// <summary>Moves to another monitor. The offsets start over, because they mean nothing on a different size.</summary>
+    public void MoveToMonitor(string id)
+    {
+        S.OffsetX = 0;
+        S.TopOffset = 0;
+        S.MonitorDeviceName = id;
+    }
 
     public void SetHiddenByUser(bool hidden)
     {
-        _userHidden = hidden;
-        if (hidden) { Visibility = Visibility.Hidden; Face.Paused = true; }
-        else ShowIsland();
+        if (!hidden) { ShowIsland(); return; }
+        _userHidden = true;
+        HideWindow();
     }
 
-    /// <summary>Hotkey-г дахин бүртгэнэ. Алдаа байвал мессеж буцаана.</summary>
+    /// <summary>Registers the hotkey again. Returns a message when that fails.</summary>
     public string? ApplyHotkey()
     {
         if (_hwnd == IntPtr.Zero) return null;
@@ -177,71 +193,111 @@ public partial class IslandWindow : Window
         _userHidden = false;
         if (_fullscreenHidden) return;
         Visibility = Visibility.Visible;
-        Face.Paused = false;
-        PlaceWindow(Island.ActualWidth, Island.ActualHeight);
+        _tick.Interval = IslandTick.Fast;
+        UpdateFacePaused();
+        Relayout();
     }
 
-    // ═════════════════════ Mode / animation ═════════════════════
-
-    private (double W, double H) SizeFor(Mode m) => m switch
+    private void HideWindow()
     {
-        Mode.Collapsed => (S.IslandWidth, S.IslandHeight),
-        Mode.Hover => (S.HoverWidth, S.IslandHeight + 8),
-        Mode.Alert => (Math.Max(S.HoverWidth, 400), S.IslandHeight + 8 + 58),
-        _ => (S.PanelWidth, S.PanelHeight),
-    };
+        if (_machine.Mode is not (IslandMode.Collapsed or IslandMode.Alert))
+        {
+            _machine.Set(IslandMode.Collapsed);
+            Apply(instant: true);
+        }
+        Visibility = Visibility.Hidden;
+        _tick.Interval = HiddenTick;
+        UpdateFacePaused();
+    }
 
-    private void SetMode(Mode m, bool instant = false)
+    private void UpdateFacePaused() => Face.Paused = _userHidden || _fullscreenHidden || _tucked || _suspended;
+
+    // ═════════════════════ Mode and animation ═════════════════════
+
+    /// <summary>Makes the window match the mode machine.</summary>
+    private void Apply(bool instant = false)
     {
-        var old = _mode;
-        _mode = m;
-        var (w, h) = SizeFor(m);
-        var headerH = m == Mode.Collapsed ? S.IslandHeight : S.IslandHeight + 8;
-        var faceW = m == Mode.Collapsed ? Math.Clamp(S.IslandWidth * 0.6, 80, 160) : 124;
+        if (_hwnd == IntPtr.Zero || Monitors.Resolve(S.MonitorDeviceName) is not { } monitor) return;
+        _monitor = monitor;
+        var mode = _machine.Mode;
+        var sizing = IslandSizing.From(S);
+        _target = IslandPlacement.Place(monitor.Geometry, sizing.Size(mode), S.OffsetX, S.TopOffset, Pad);
+        // The placement limits the pill to the monitor, so take the size from it.
+        double w = _target.Island.Width / monitor.Scale, h = _target.Island.Height / monitor.Scale;
 
-        if (m == Mode.Expanded)
-        {
-            EnsureCenter();
-            PanelHost.Visibility = Visibility.Visible;
-            SetActivatable(true);
-            _svc.System.SetFastMode(true);
-            _center?.OnShown();
-        }
-        else if (old == Mode.Expanded)
-        {
-            SetActivatable(false);
-            _svc.System.SetFastMode(false);
-            _center?.OnHidden();
-        }
+        if (mode != _appliedMode) SwitchContent(_appliedMode, mode);
+        _appliedMode = mode;
+        if (mode != IslandMode.Collapsed) SetTucked(false);
 
-        AlertBar.Visibility = m == Mode.Alert ? Visibility.Visible : Visibility.Collapsed;
-        ExpandedActions.Visibility = m == Mode.Expanded ? Visibility.Visible : Visibility.Collapsed;
-        RightInfo.IsHitTestVisible = m == Mode.Hover;
+        AlertBar.Visibility = mode == IslandMode.Alert ? Visibility.Visible : Visibility.Collapsed;
+        ExpandedActions.Visibility = mode == IslandMode.Expanded ? Visibility.Visible : Visibility.Collapsed;
+        RightInfo.IsHitTestVisible = mode == IslandMode.Hover;
         UpdatePinGlyph();
         UpdateIndicators();
         ApplyCorner();
 
-        // Цонхыг эхлээд томруулна (animation тайрагдахгүй), дууссаны дараа зорилтот хэмжээнд
-        var curW = double.IsNaN(Island.Width) ? w : Island.ActualWidth;
-        var curH = double.IsNaN(Island.Height) ? h : Island.ActualHeight;
-        PlaceWindow(Math.Max(curW, w), Math.Max(curH, h));
+        // The window first covers both sizes, so the animation is not clipped, and shrinks to fit at the end.
+        double fromW = Island.ActualWidth > 0 ? Island.ActualWidth : w, fromH = Island.ActualHeight > 0 ? Island.ActualHeight : h;
+        PlaceWindow(Math.Max(fromW, w), Math.Max(fromH, h));
 
         var version = ++_animVersion;
-        var grow = w * h >= curW * curH;
-        var fast = instant || S.ReducedMotion;
+        var grow = w * h >= fromW * fromH;
+        instant |= MotionPreference.IsReduced(S);
 
-        Animate(Island, WidthProperty, w, grow, fast);
-        Animate(Island, HeightProperty, h, grow, fast, () =>
+        Animate(Island, WidthProperty, w, grow, instant);
+        Animate(Island, HeightProperty, h, grow, instant, () =>
         {
-            if (version != _animVersion) return;
+            if (version != _animVersion || _dragging) return;
             PlaceWindow(w, h);
-            if (_mode != Mode.Expanded) PanelHost.Visibility = Visibility.Collapsed;
+            if (_machine.Mode != IslandMode.Expanded) PanelHost.Visibility = Visibility.Collapsed;
         });
-        Animate(Header, HeightProperty, headerH, grow, fast);
-        Animate(Face, WidthProperty, faceW, grow, fast);
-        Animate(LeftInfo, OpacityProperty, m == Mode.Collapsed ? 0 : 1, grow, fast);
-        Animate(RightInfo, OpacityProperty, m == Mode.Hover || m == Mode.Alert ? 1 : 0, grow, fast);
-        Animate(PanelHost, OpacityProperty, m == Mode.Expanded ? 1 : 0, grow, fast);
+        Animate(Header, HeightProperty, sizing.HeaderHeight(mode), grow, instant);
+        Animate(Face, WidthProperty, sizing.FaceWidth(mode), grow, instant);
+        Animate(LeftInfo, OpacityProperty, mode == IslandMode.Collapsed ? 0 : 1, grow, instant);
+        Animate(RightInfo, OpacityProperty, mode is IslandMode.Hover or IslandMode.Alert ? 1 : 0, grow, instant);
+        Animate(PanelHost, OpacityProperty, mode == IslandMode.Expanded ? 1 : 0, grow, instant);
+    }
+
+    private void SwitchContent(IslandMode from, IslandMode to)
+    {
+        if (to == IslandMode.Expanded)
+        {
+            if (_center is null) PanelHost.Content = _center = new ControlCenterView(_svc, this);
+            PanelHost.Visibility = Visibility.Visible;
+            TakeFocus();
+            _svc.System.SetFastMode(true);
+            _center.OnShown();
+        }
+        else if (from == IslandMode.Expanded)
+        {
+            _svc.System.SetFastMode(false);
+            _center?.OnHidden();
+            GiveFocusBack();
+        }
+
+        if (to == IslandMode.Collapsed) _clock.Stop();
+        else
+        {
+            UpdateClock();
+            _clock.Start();
+        }
+    }
+
+    private void TakeFocus()
+    {
+        var foreground = GetForegroundWindow();
+        // A click can activate the Island before it expands; then the last window seen by the tick is the right one.
+        _returnFocus = ForegroundProbe.IsOwn(foreground) ? _lastOtherApp : foreground;
+        RemoveExStyle(_hwnd, WS_EX_NOACTIVATE);
+        Activate();
+    }
+
+    /// <summary>Returns the focus only while the Island still has it; if the user clicked another window, it stays there.</summary>
+    private void GiveFocusBack()
+    {
+        AddExStyle(_hwnd, WS_EX_NOACTIVATE);
+        if (_returnFocus != IntPtr.Zero && GetForegroundWindow() == _hwnd) SetForegroundWindow(_returnFocus);
+        _returnFocus = IntPtr.Zero;
     }
 
     private static void Animate(UIElement el, DependencyProperty dp, double to, bool grow, bool instant, Action? done = null)
@@ -253,51 +309,40 @@ public partial class IslandWindow : Window
             done?.Invoke();
             return;
         }
-        var anim = new DoubleAnimation(to, TimeSpan.FromMilliseconds(grow ? 360 : 240))
+        var anim = new DoubleAnimation(to, TimeSpan.FromSeconds(grow ? IslandEasing.GrowSeconds : IslandEasing.ShrinkSeconds))
         {
             EasingFunction = grow
-                ? new BackEase { Amplitude = 0.22, EasingMode = EasingMode.EaseOut }
+                ? new BackEase { Amplitude = IslandEasing.BackAmplitude, EasingMode = EasingMode.EaseOut }
                 : new CubicEase { EasingMode = EasingMode.EaseOut },
         };
         if (done is not null) anim.Completed += (_, _) => done();
         el.BeginAnimation(dp, anim, HandoffBehavior.SnapshotAndReplace);
     }
 
-    private void SetActivatable(bool on)
-    {
-        if (_hwnd == IntPtr.Zero) return;
-        if (on)
-        {
-            RemoveExStyle(_hwnd, WS_EX_NOACTIVATE);
-            Activate();
-        }
-        else
-        {
-            AddExStyle(_hwnd, WS_EX_NOACTIVATE);
-        }
-    }
+    // ═════════════════════ Placement (monitors and DPI) ═════════════════════
 
-    private void EnsureCenter()
-    {
-        if (_center is not null) return;
-        _center = new ControlCenterView(_svc, this);
-        PanelHost.Content = _center;
-    }
-
-    // ═════════════════════ Placement (multi-monitor + DPI) ═════════════════════
-
+    /// <summary>Sizes the window around a pill of the given size, centered on the target.</summary>
     private void PlaceWindow(double islandW, double islandH)
     {
-        if (_hwnd == IntPtr.Zero || islandW <= 0 || islandH <= 0) return;
-        _monitor = Monitors.Resolve(S.MonitorDeviceName);
-        var mon = _monitor;
-        var sc = mon.Scale;
-        var pw = (int)Math.Ceiling((islandW + PadX * 2) * sc);
-        var ph = (int)Math.Ceiling((islandH + PadBottom) * sc);
-        var x = mon.Bounds.Left + (mon.Bounds.Width - pw) / 2 + (int)Math.Round(S.OffsetX * sc);
-        x = Math.Clamp(x, mon.Bounds.Left - (int)(PadX * sc), mon.Bounds.Right - pw + (int)(PadX * sc));
-        var y = mon.Bounds.Top + (int)Math.Round(S.TopOffset * sc);
-        SetWindowPos(_hwnd, HWND_TOPMOST, x, y, pw, ph, SWP_NOACTIVATE);
+        if (_monitor is not { } monitor) return;
+        var width = (int)Math.Ceiling((islandW + Pad.Side * 2) * monitor.Scale);
+        var height = (int)Math.Ceiling((islandH + Pad.Bottom) * monitor.Scale);
+        SetWindowPos(_hwnd, HWND_TOPMOST, (int)Math.Round(_target.Island.MidX - width / 2.0), (int)_target.Island.Y,
+            width, height, SWP_NOACTIVATE);
+    }
+
+    private void Relayout() => Apply(instant: true);
+
+    private void RelayoutSoon()
+    {
+        if (!_dragging) Dispatcher.BeginInvoke(Relayout, DispatcherPriority.Background);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_DISPLAYCHANGE) RelayoutSoon(); // resolution changed, or a monitor came or went
+        else if (msg == WM_SETTINGCHANGE) Dispatcher.BeginInvoke(Face.RefreshMotion, DispatcherPriority.Background);
+        return IntPtr.Zero;
     }
 
     private void ApplyAppearance()
@@ -312,7 +357,7 @@ public partial class IslandWindow : Window
     private void ApplyCorner()
     {
         var attached = S.TopOffset < 0.5;
-        var r = S.CornerRadius + (_mode == Mode.Expanded ? 8 : 0);
+        var r = S.CornerRadius + (_machine.Mode == IslandMode.Expanded ? 8 : 0);
         Island.CornerRadius = attached ? new CornerRadius(0, 0, r, r) : new CornerRadius(r);
         Island.BorderThickness = attached ? new Thickness(1, 0, 1, 1) : new Thickness(1);
     }
@@ -322,159 +367,210 @@ public partial class IslandWindow : Window
         switch (e.PropertyName)
         {
             case nameof(AppSettings.IslandWidth) or nameof(AppSettings.IslandHeight) or nameof(AppSettings.HoverWidth)
-                or nameof(AppSettings.PanelWidth) or nameof(AppSettings.PanelHeight):
-                SetMode(_mode, instant: true);
+                or nameof(AppSettings.PanelWidth) or nameof(AppSettings.PanelHeight)
+                or nameof(AppSettings.TopOffset) or nameof(AppSettings.OffsetX) or nameof(AppSettings.MonitorDeviceName):
+                if (!_dragging) Relayout();
                 break;
             case nameof(AppSettings.CornerRadius) or nameof(AppSettings.BackgroundOpacity) or nameof(AppSettings.Background):
                 ApplyAppearance();
                 break;
-            case nameof(AppSettings.TopOffset) or nameof(AppSettings.OffsetX) or nameof(AppSettings.MonitorDeviceName):
-                ApplyCorner();
-                PlaceWindow(Island.ActualWidth, Island.ActualHeight);
-                break;
-            case nameof(AppSettings.ReactToGlobalClicks):
-                if (S.ReactToGlobalClicks) _hook.Start(); else _hook.Dispose();
-                break;
             case nameof(AppSettings.Pinned):
                 UpdatePinGlyph();
                 break;
-            case nameof(AppSettings.AutoHide):
-                if (!S.AutoHide) SlideUp(false);
-                break;
-            case nameof(AppSettings.GameModeAutoHide):
-                if (!S.GameModeAutoHide && _fullscreenHidden) { _fullscreenHidden = false; if (!_userHidden) ShowIsland(); }
-                break;
         }
     }
 
-    // ═════════════════════ Hover / collapse ═════════════════════
+    // ═════════════════════ Tick: cursor, hover, tuck, game mode ═════════════════════
 
-    private void OnIslandEnter()
+    private void OnTick()
     {
-        _collapseTimer.Stop();
-        _lastNear = DateTime.Now;
-        if (_hiddenUp) SlideUp(false);
-        if (_mode != Mode.Collapsed) return;
-        _hoverTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, S.HoverDelayMs));
-        _hoverTimer.Start();
-    }
-
-    private void OnIslandLeave()
-    {
-        _hoverTimer.Stop();
-        if (_mode is Mode.Hover or Mode.Expanded)
+        var now = DateTimeOffset.Now;
+        if (now - _lastGameCheck > GameCheckInterval)
         {
-            var ms = _mode == Mode.Expanded ? Math.Max(S.AutoCollapseMs, 900) : S.AutoCollapseMs;
-            _collapseTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, ms));
-            _collapseTimer.Stop();
-            _collapseTimer.Start();
+            _lastGameCheck = now;
+            CheckFullscreen();
+        }
+        if (_fullscreenHidden || _userHidden || _monitor is not { } monitor || !GetCursorPos(out var p)) return;
+
+        if (p.X != _lastCursor.X || p.Y != _lastCursor.Y)
+        {
+            _lastCursor = p;
+            if (!_tucked) Face.SetCursorScreen(p.X, p.Y);
+            _center?.OnCursor(p.X, p.Y);
+        }
+        if (_pressed) return; // the drag owns the window
+
+        var cursor = new Vec2(p.X, p.Y);
+        var foreground = GetForegroundWindow();
+        if (foreground != _lastForeground)
+        {
+            _lastForeground = foreground;
+            if (!ForegroundProbe.IsOwn(foreground)) _lastOtherApp = foreground;
+            // Another topmost window may have covered the Island.
+            SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+
+        var visibility = IslandVisibilityPolicy.ModeOf(S);
+        _visibility.Update(now, visibility, _machine.Mode, S.Pinned, cursor, _target.Island,
+            visibility == IslandVisibility.SmartDodge ? ForegroundProbe.Read(monitor) : null, monitor.Scale);
+        SetTucked(_visibility.IsTucked);
+
+        var inside = !_tucked && _target.Island.Contains(cursor, 2 * monitor.Scale);
+        _machine.Pointer(inside, now, TimeSpan.FromMilliseconds(S.HoverDelayMs), TimeSpan.FromMilliseconds(S.AutoCollapseMs));
+        // An open drop-down captures the mouse and can reach outside the pill.
+        var busy = Keyboard.FocusedElement is TextBox || Mouse.Captured is not null;
+        if (_machine.Tick(now, S.Pinned, busy) is not null) Apply();
+
+        WatchClicks(p, inside);
+
+        var interval = IslandTick.Interval(_machine.Mode, cursor, _target.Island, monitor.Scale);
+        if (_tick.Interval != interval) _tick.Interval = interval;
+    }
+
+    /// <summary>Glances at clicks elsewhere. Polled, so DeskBot needs no global mouse hook.</summary>
+    private void WatchClicks(POINT p, bool inside)
+    {
+        if (!S.ReactToGlobalClicks) return;
+        if ((Poll(_leftClick, VK_LBUTTON) | Poll(_rightClick, VK_RBUTTON)) && !inside && !_tucked) Face.Glance(p.X, p.Y);
+
+        static bool Poll(ClickWatcher watcher, int button)
+        {
+            var state = GetAsyncKeyState(button);
+            return watcher.Update((state & 0x8000) != 0, (state & 1) != 0);
         }
     }
 
-    private void OnCollapseTimer()
+    private void CheckFullscreen()
     {
-        _collapseTimer.Stop();
-        if (IsCursorOverIsland()) return;           // Resize-ийн үеийн хуурамч MouseLeave
-        if (_mode == Mode.Alert) return;            // Хэрэглэгч Done/Snooze дарах хүртэл
-        if (_mode == Mode.Expanded && (S.Pinned || Keyboard.FocusedElement is TextBox)) return;
-        SetMode(Mode.Collapsed);
+        if (_monitor is null) return;
+        var fullscreen = S.GameModeAutoHide && ForegroundProbe.IsFullscreen(_monitor);
+        if (fullscreen == _fullscreenHidden) return;
+        _fullscreenHidden = fullscreen;
+        if (fullscreen) HideWindow();
+        else if (!_userHidden)
+        {
+            ShowIsland();
+            if (_alerts.Current is not null) ShowAlert(); // a reminder that came due meanwhile
+        }
     }
 
-    private bool IsCursorOverIsland() => GetCursorPos(out var p) && IsPointOverIsland(p.X, p.Y);
-
-    private bool IsPointOverIsland(int x, int y)
+    /// <summary>Slides the pill up until only a thin strip is left. The strip lets clicks through.</summary>
+    private void SetTucked(bool tucked)
     {
-        if (PresentationSource.FromVisual(Island) is null || !IsVisible) return false;
-        var local = Island.PointFromScreen(new Point(x, y));
-        return local.X >= -2 && local.Y >= -2 && local.X <= Island.ActualWidth + 2 && local.Y <= Island.ActualHeight + 2;
+        if (tucked == _tucked) return;
+        _tucked = tucked;
+        if (tucked) AddExStyle(_hwnd, WS_EX_TRANSPARENT); else RemoveExStyle(_hwnd, WS_EX_TRANSPARENT);
+        var to = tucked ? -(S.IslandHeight - IslandVisibilityPolicy.Peek) : 0;
+        var seconds = MotionPreference.IsReduced(S) ? 0 : IslandEasing.SlideSeconds;
+        IslandShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(to, TimeSpan.FromSeconds(seconds))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        });
+        UpdateFacePaused();
     }
 
-    // ═════════════════════ Click / drag ═════════════════════
+    // ═════════════════════ Sleep and lock ═════════════════════
+
+    private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode != PowerModes.StatusChange) Dispatcher.BeginInvoke(() => SetSuspended(e.Mode == PowerModes.Suspend));
+    }
+
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionUnlock)
+            Dispatcher.BeginInvoke(() => SetSuspended(e.Reason == SessionSwitchReason.SessionLock));
+    }
+
+    /// <summary>Nobody can see the Island: stop drawing and polling. Reminders keep their own timer.</summary>
+    private void SetSuspended(bool suspended)
+    {
+        if (suspended == _suspended) return;
+        _suspended = suspended;
+        UpdateFacePaused();
+        if (suspended)
+        {
+            _tick.Stop();
+            return;
+        }
+        _tick.Start();
+        Relayout(); // monitors may have changed while the PC slept
+        _svc.Reminders.Check();
+    }
+
+    // ═════════════════════ Click and drag ═════════════════════
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        _pressed = true;
-        _dragging = false;
-        GetCursorPos(out _pressPoint);
-        Header.CaptureMouse();
+        if (!GetCursorPos(out _pressPoint) || !GetWindowRect(_hwnd, out _pressWindow)) return;
+        _pressed = Header.CaptureMouse();
     }
 
     private void Header_MouseMove(object sender, MouseEventArgs e)
     {
-        if (!_pressed || _dragging || e.LeftButton != MouseButtonState.Pressed || S.LockPosition) return;
-        GetCursorPos(out var p);
-        var threshold = 6 * (_monitor?.Scale ?? 1);
-        if (Math.Abs(p.X - _pressPoint.X) < threshold && Math.Abs(p.Y - _pressPoint.Y) < threshold) return;
-
+        if (!_pressed || S.LockPosition || !GetCursorPos(out var p)) return;
+        int dx = p.X - _pressPoint.X, dy = p.Y - _pressPoint.Y;
+        if (!_dragging && Math.Max(Math.Abs(dx), Math.Abs(dy)) < DragThreshold * (_monitor?.Scale ?? 1)) return;
         _dragging = true;
-        Header.ReleaseMouseCapture();
-        try { DragMove(); } catch (InvalidOperationException) { }
-        OnDragEnd();
-        _pressed = false;
+        SetWindowPos(_hwnd, IntPtr.Zero, _pressWindow.Left + dx, _pressWindow.Top + dy, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     private void Header_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        Header.ReleaseMouseCapture();
-        if (_pressed && !_dragging) OnFaceClick();
-        _pressed = false;
-        _dragging = false;
+        var clicked = _pressed && !_dragging;
+        Header.ReleaseMouseCapture(); // ends a drag through LostMouseCapture
+        if (clicked) OnFaceClick();
+    }
+
+    private void Header_LostMouseCapture(object sender, MouseEventArgs e)
+    {
+        var dragged = _dragging;
+        if (dragged) SaveDraggedPosition();
+        _pressed = _dragging = false;
+        if (dragged) Relayout();
     }
 
     private void OnFaceClick()
     {
         Face.Pulse();
         _svc.Brain.Click();
-        switch (_mode)
-        {
-            case Mode.Expanded: SetMode(Mode.Collapsed); break;
-            case Mode.Alert: OpenTab("Reminders"); break;
-            default: SetMode(Mode.Expanded); break;
-        }
+        if (_machine.Mode == IslandMode.Alert) { OpenTab("Reminders"); return; }
+        _machine.Click();
+        Apply();
     }
 
-    private void OnDragEnd()
+    private void SaveDraggedPosition()
     {
         if (!GetWindowRect(_hwnd, out var r)) return;
-        var cx = (r.Left + r.Right) / 2;
-        var mon = Monitors.FromPoint(cx, r.Top + 4);
-        var sc = mon.Scale;
-        var offX = (cx - (mon.Bounds.Left + mon.Bounds.Width / 2.0)) / sc;
-        var top = (r.Top - mon.Bounds.Top) / sc;
-        // Magnetic snap — төв болон дээд ирмэгт наалдана
-        if (Math.Abs(offX) < 18) offX = 0;
-        if (top < 14) top = 0;
-        S.MonitorDeviceName = mon.DeviceName;
-        S.OffsetX = Math.Round(offX);
-        S.TopOffset = Math.Round(Math.Max(0, top));
-        PlaceWindow(Island.ActualWidth, Island.ActualHeight);
+        var top = new Vec2((r.Left + r.Right) / 2.0, r.Top);
+        if (Monitors.FromPoint((int)top.X, r.Top + 4) is not { } monitor) return;
+        var (offsetX, topOffset) = IslandPlacement.Snap(monitor.Geometry, top);
+        S.MonitorDeviceName = monitor.Id;
+        S.OffsetX = offsetX;
+        S.TopOffset = Math.Max(0, topOffset);
     }
 
     private ContextMenu BuildContextMenu()
     {
         var menu = new ContextMenu();
-        MenuItem Item(string header, Action action, bool isChecked = false)
+        void Add(string header, Action action, bool? isChecked = null)
         {
-            var mi = new MenuItem { Header = header, IsCheckable = isChecked, IsChecked = isChecked };
-            mi.Click += (_, _) => action();
-            return mi;
+            var item = new MenuItem { Header = header, IsChecked = isChecked ?? false };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
         }
-        menu.Items.Add(Item(_mode == Mode.Expanded ? "Control center хаах" : "Control center нээх", ToggleControlCenter));
-        var pin = new MenuItem { Header = "Pin", IsCheckable = true, IsChecked = S.Pinned };
-        pin.Click += (_, _) => S.Pinned = pin.IsChecked;
-        menu.Items.Add(pin);
-        var lockItem = new MenuItem { Header = "Байрлал түгжих", IsCheckable = true, IsChecked = S.LockPosition };
-        lockItem.Click += (_, _) => S.LockPosition = lockItem.IsChecked;
-        menu.Items.Add(lockItem);
-        menu.Items.Add(Item("Байрлалыг reset хийх", ResetPosition));
-        menu.Items.Add(Item("Түр нуух", () => SetHiddenByUser(true)));
+        Add(IsExpanded ? "Close Control Center" : "Open Control Center", ToggleControlCenter);
+        Add("Pin Control Center", () => S.Pinned = !S.Pinned, S.Pinned);
+        Add("Lock Position", () => S.LockPosition = !S.LockPosition, S.LockPosition);
+        Add("Reset Position", ResetPosition);
+        Add("Hide DeskBot", () => SetHiddenByUser(true));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("DeskBot-ийг хаах", () => ExitRequested?.Invoke()));
+        Add("Quit DeskBot", () => ExitRequested?.Invoke());
         return menu;
     }
 
     private void PinButton_Click(object sender, RoutedEventArgs e) => S.Pinned = !S.Pinned;
-    private void CloseButton_Click(object sender, RoutedEventArgs e) => SetMode(Mode.Collapsed);
+    private void CloseButton_Click(object sender, RoutedEventArgs e) { _machine.Escape(); Apply(); }
     private async void MiniPlay_Click(object sender, RoutedEventArgs e) => await _svc.Media.PlayPauseAsync();
 
     private void UpdatePinGlyph()
@@ -483,104 +579,7 @@ public partial class IslandWindow : Window
         PinButton.Foreground = S.Pinned ? (Brush)FindResource("AccentBrush") : (Brush)FindResource("TextPrimary");
     }
 
-    // ═════════════════════ Global cursor / game mode / auto-hide ═════════════════════
-
-    private void OnCursorTick()
-    {
-        var now = DateTime.Now;
-
-        if (S.GameModeAutoHide && now - _lastGameCheck > TimeSpan.FromSeconds(1.5))
-        {
-            _lastGameCheck = now;
-            CheckFullscreen();
-        }
-        if (_fullscreenHidden || _userHidden) return;
-
-        if (!GetCursorPos(out var p)) return;
-        if (p.X != _lastCursor.X || p.Y != _lastCursor.Y)
-        {
-            _lastCursor = p;
-            Face.SetCursorScreen(p.X, p.Y);
-            _center?.OnCursor(p.X, p.Y);
-        }
-
-        UpdateAutoHide(p, now);
-
-        // Бусад topmost цонх (taskbar г.м.) дарахаас сэргийлнэ
-        if (now - _lastTopmost > TimeSpan.FromSeconds(5))
-        {
-            _lastTopmost = now;
-            SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        }
-    }
-
-    private void CheckFullscreen()
-    {
-        if (_monitor is null || _hwnd == IntPtr.Zero) return;
-        var fs = FullscreenDetector.IsFullscreenOn(_monitor, _hwnd);
-        if (fs == _fullscreenHidden) return;
-        _fullscreenHidden = fs;
-        if (fs)
-        {
-            if (_mode != Mode.Collapsed && _mode != Mode.Alert) SetMode(Mode.Collapsed, instant: true);
-            Visibility = Visibility.Hidden;
-            Face.Paused = true;
-            _cursorTimer.Interval = TimeSpan.FromMilliseconds(400); // тоглоомын үед бараг юу ч хийхгүй
-        }
-        else
-        {
-            _cursorTimer.Interval = TimeSpan.FromMilliseconds(33);
-            if (!_userHidden) ShowIsland();
-            if (_alerts.Current is not null) SetMode(Mode.Alert); // тоглоомын үед хойшилсон reminder
-        }
-    }
-
-    private void UpdateAutoHide(POINT p, DateTime now)
-    {
-        if (!S.AutoHide || _mode != Mode.Collapsed)
-        {
-            if (_hiddenUp) SlideUp(false);
-            return;
-        }
-        var near = IsPointOverIsland(p.X, p.Y);
-        if (!near && _monitor is { } mon && GetWindowRect(_hwnd, out var r))
-        {
-            var sc = mon.Scale;
-            var cx = (r.Left + r.Right) / 2;
-            var halfW = (S.IslandWidth / 2 + 40) * sc;
-            near = Math.Abs(p.X - cx) < halfW && p.Y <= r.Top + 8 * sc;
-        }
-        if (near)
-        {
-            _lastNear = now;
-            if (_hiddenUp) SlideUp(false);
-        }
-        else if (!_hiddenUp && now - _lastNear > TimeSpan.FromSeconds(2.5))
-        {
-            SlideUp(true);
-        }
-    }
-
-    private void SlideUp(bool up)
-    {
-        _hiddenUp = up;
-        var to = up ? -(S.IslandHeight - 4) : 0;
-        var anim = new DoubleAnimation(to, TimeSpan.FromMilliseconds(S.ReducedMotion ? 0 : 260))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-        };
-        IslandShift.BeginAnimation(TranslateTransform.YProperty, anim);
-        Face.Paused = up; // нуугдсан үед render хийхгүй
-    }
-
-    private void OnGlobalMouseDown(int x, int y)
-    {
-        if (!S.ReactToGlobalClicks || _fullscreenHidden || _userHidden || _hiddenUp) return;
-        if (IsPointOverIsland(x, y)) return;
-        Face.Glance(x, y);
-    }
-
-    // ═════════════════════ Content updates ═════════════════════
+    // ═════════════════════ Content ═════════════════════
 
     private void UpdateClock()
     {
@@ -597,6 +596,7 @@ public partial class IslandWindow : Window
             MiniTitle.Text = _svc.Media.Available ? "Nothing playing" : "Media unavailable";
             MiniTitle.Foreground = (Brush)FindResource("TextSecondary");
             MiniArt.Source = null;
+            MiniArtBorder.Visibility = MiniPlay.Visibility = Visibility.Collapsed;
             MiniPlay.IsEnabled = false;
             MiniPlay.Content = "";
         }
@@ -605,6 +605,7 @@ public partial class IslandWindow : Window
             MiniTitle.Text = string.IsNullOrEmpty(m.Artist) ? m.Title : $"{m.Title} · {m.Artist}";
             MiniTitle.Foreground = (Brush)FindResource("TextPrimary");
             MiniArt.Source = m.Art;
+            MiniArtBorder.Visibility = MiniPlay.Visibility = Visibility.Visible;
             MiniPlay.IsEnabled = m.CanPlayPause;
             MiniPlay.Content = m.IsPlaying ? "" : "";
         }
@@ -613,7 +614,7 @@ public partial class IslandWindow : Window
 
     private void UpdateIndicators()
     {
-        var collapsed = _mode == Mode.Collapsed;
+        var collapsed = _machine.Mode == IslandMode.Collapsed;
         MusicGlyph.Visibility = collapsed && _svc.Media.Current is { IsPlaying: true } ? Visibility.Visible : Visibility.Collapsed;
         var now = DateTimeOffset.Now;
         var next = _svc.Reminders.Book.NextUpcoming(now);
@@ -631,14 +632,20 @@ public partial class IslandWindow : Window
         _shownAlert = alert?.Id;
         if (alert is null)
         {
-            if (_mode == Mode.Alert) SetMode(IsCursorOverIsland() ? Mode.Hover : Mode.Collapsed);
+            _machine.FinishAlert();
+            Apply();
             return;
         }
         AlertTitle.Text = alert.Title;
         AlertTime.Text = "Reminder · " + alert.DueAt.ToLocalTime().ToString("HH:mm");
-        if (_fullscreenHidden) return; // Тоглоомын үед саад болохгүй — дараа гарна
+        if (!_fullscreenHidden) ShowAlert(); // during a game it waits until the game ends
+    }
+
+    private void ShowAlert()
+    {
         ShowIsland();
-        SetMode(Mode.Alert);
+        _machine.ShowAlert();
+        Apply();
     }
 
     // Both change the book, which raises ListChanged, and that moves the queue on.
